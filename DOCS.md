@@ -32,10 +32,13 @@ The look follows Material 3 (Android 14 / Material You): a Navigation Drawer
 with a pill-shaped active item, pill buttons and chips, filled fields, 20px
 cards and 28px dialogs. The palette is a Tailscale-like two-tone scheme: pure
 black surfaces with a white primary in dark mode, white surfaces with a black
-primary in light mode; status colours stay semantic. It is applied as a layer
-over the neutral stylesheet that came from `amneziawg-ui`. The page set follows
-headplane: Overview, Machines, Users, Access control, DNS, Auth keys and
-Settings.
+primary in light mode; status colours stay semantic. In light mode cards are
+light grey on white, fields are white with a visible hairline, dialogs and
+menus are white, and the active nav item / tab is a black pill with white text.
+The login page follows the system preference or the stored panel theme. It is
+applied as a layer over the neutral stylesheet that came from `amneziawg-ui`.
+The page set follows headplane: Overview, Machines, Users, Access control, DNS,
+Auth keys and Settings.
 
 ## Install and update
 
@@ -317,13 +320,17 @@ shellcheck install.sh update.sh uninstall.sh
 The `e2e` module builds the panel, starts it with a generated certificate and a
 stateful fake headscale, and drives Chrome through setup, login, every page and
 its dialogs at 1500×950 and 390×844: sidebar navigation and mobile drawer,
-theme toggle colours (`rgb(0, 0, 0)` / `rgb(255, 255, 255)`), machine
-rename/tags/routes/registration/delete, user create/rename/delete, ACL rule and
-group editing with preview/save, DNS record add and rejected invalid value,
-auth-key create/delete, certificate reload, dialog fit and no horizontal page
-overflow on any page, with browser console errors failing the test. It needs
-Go, Chrome (`channel: chrome`), Python 3 for the fake CLI and the Playwright
-driver; no Docker and no headscale binary.
+machine rename/tags/routes/registration/delete, user create/rename/delete, ACL
+rule and group editing with preview/save, DNS record add and rejected invalid
+value, auth-key create/delete, certificate reload, dialog fit and no
+horizontal page overflow on any page, with browser console errors failing the
+test. Theme display is checked separately on the login page (CSP enabled),
+desktop and mobile for both light and dark: computed body, card, field,
+dialog, menu, active-nav and tonal-button colours, text contrast ratios, light
+fields vs card separation, dark cancel vs dialog separation, neutral badges,
+localStorage persistence, and login following either the system preference or
+the stored panel theme. It needs Go, Chrome (`channel: chrome`), Python 3 for
+the fake CLI and the Playwright driver; no Docker and no headscale binary.
 
 The HTTP tests build the Fiber app with a fake `headscale` shell script and
 cover: empty 404 outside the hidden path, setup token and login flow, cookie

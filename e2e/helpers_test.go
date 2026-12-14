@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -192,4 +193,57 @@ func (a *appPage) submitDialog() {
 func (a *appPage) bgColor() string {
 	value, _ := a.eval("getComputedStyle(document.body).backgroundColor").(string)
 	return value
+}
+
+func (a *appPage) css(selector, property string) string {
+	a.t.Helper()
+	expr := "(() => { const e = document.querySelector(" + jsonQuote(selector) + "); return e ? getComputedStyle(e).getPropertyValue(" + jsonQuote(property) + ") : ''; })()"
+	value, err := a.page.Evaluate(expr)
+	check(a.t, err)
+	got, _ := value.(string)
+	return strings.TrimSpace(got)
+}
+
+func (a *appPage) cssAt(selector string, index int, property string) string {
+	a.t.Helper()
+	expr := "(() => { const e = document.querySelectorAll(" + jsonQuote(selector) + ")[" + fmt.Sprint(index) + "]; return e ? getComputedStyle(e).getPropertyValue(" + jsonQuote(property) + ") : ''; })()"
+	value, err := a.page.Evaluate(expr)
+	check(a.t, err)
+	got, _ := value.(string)
+	return strings.TrimSpace(got)
+}
+
+func (a *appPage) contrast(fg, bg string) float64 {
+	a.t.Helper()
+	expr := `((fg, bg) => {
+		const lum = (rgb) => rgb.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map((v) => {
+			v /= 255;
+			return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+		}).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+		const a = lum(fg), b = lum(bg);
+		return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+	})(` + jsonQuote(fg) + ", " + jsonQuote(bg) + ")"
+	value, err := a.page.Evaluate(expr)
+	check(a.t, err)
+	ratio, _ := value.(float64)
+	return ratio
+}
+
+func (a *appPage) setTheme(theme string) {
+	a.t.Helper()
+	_, err := a.page.Evaluate("localStorage.setItem('theme', " + jsonQuote(theme) + ")")
+	check(a.t, err)
+	_, err = a.page.Reload(playwright.PageReloadOptions{WaitUntil: playwright.WaitUntilStateDomcontentloaded})
+	check(a.t, err)
+	a.waitSelector("#main .page-head")
+	if got, _ := a.eval("document.documentElement.dataset.theme").(string); got != theme {
+		a.t.Fatalf("theme = %q, want %q", got, theme)
+	}
+}
+
+func (a *appPage) expectColor(selector, property, want string) {
+	a.t.Helper()
+	if got := a.css(selector, property); got != want {
+		a.t.Fatalf("%s %s = %q, want %q", selector, property, got, want)
+	}
 }

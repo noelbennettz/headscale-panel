@@ -28,6 +28,13 @@ Two viewports are covered in one ordered run that shares one backend:
   `body[data-nav=open]`, navigation closes it, theme toggle, dialogs fit the
   viewport, and every page has no horizontal overflow (`scrollWidth <=
   innerWidth + 1`).
+- **Theme display** — light and dark computed colours and text contrast on
+  desktop and mobile: body/card/field/dialog/menu/active-nav/tonal-button
+  surfaces, light fields never share the card colour, dark cancel buttons
+  differ from the dialog, neutral badges stay visible, the toggle persists in
+  `localStorage`, and the login page follows `prefers-color-scheme` or the
+  stored panel theme (those contexts keep CSP enabled to prove the nonce'd boot
+  script works).
 
 The fake writes every CLI argv to `cli.log` (inside the test temp dir) so tests
 assert real flags, e.g. `auth register --user alice --auth-id …`. Unexpected
