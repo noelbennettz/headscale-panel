@@ -1,4 +1,4 @@
-# Security policy and limitations
+# Headscale Panel security policy and limitations
 
 `headscale-panel` is a web front end for the local `headscale` CLI. It runs as a
 dedicated, unprivileged service user next to headscale, terminates TLS itself,
@@ -32,8 +32,10 @@ no per-role access control.
 - **Login throttling.** Five failed attempts from one address lock it out for
   five minutes. Hash verification is constant-time.
 - **TLS.** The panel requires a certificate and key and has no plain-HTTP mode.
-  It does not listen on port 80. `SIGHUP` reloads the certificate; a bad pair
-  keeps the old one.
+  It does not listen on port 80. `SIGHUP` and the Settings reload action load
+  the pair again; a bad pair keeps the old one. An external private key must be
+  readable by the `headscale-panel` service user; the installer checks this on
+  a host install.
 
 ## The hidden path is not authentication
 
@@ -59,8 +61,11 @@ bind it to the tailnet interface when that matters.
   user to the group owning that file; it does not copy or store the file.
 - **Systemd hardening.** The unit runs with `NoNewPrivileges`, an empty
   capability set, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`,
-  `RestrictAddressFamilies` limited to IPv4/IPv6/Unix and only the state
-  directory writable.
+  `PrivateDevices`, `ProtectKernelTunables`, `ProtectKernelModules`,
+  `ProtectControlGroups`, `RestrictNamespaces`, `LockPersonality`,
+  `MemoryDenyWriteExecute`, `RestrictAddressFamilies` limited to IPv4/IPv6/Unix,
+  and `ReadWritePaths` limited to the state directory plus the extra-records
+  file when one is configured and writable.
 
 ## Limits worth knowing
 
@@ -69,15 +74,19 @@ bind it to the tailnet interface when that matters.
   headscale upgrade that renames a field is not detected at runtime; treat a
   new headscale minor as unverified until the integration check is extended.
 - **Access control edits need database policy mode.** The panel runs
-  `headscale policy check` and `policy set`; both succeed only when headscale
-  uses `policy.mode: database`. In file mode the page is read-only and shows
-  the server's error. Structured edits regenerate the text and drop comments
-  and trailing commas; the file editor preserves what is typed.
+  `headscale policy check` and `policy set`; both succeed only when Headscale
+  uses `policy.mode: database`. When the policy cannot be read the page shows a
+  notice and the error instead of the editor; a fresh database-mode server with
+  `acl policy not found` opens as an editable empty policy. Structured edits
+  regenerate the text and drop comments and trailing commas; the file editor
+  preserves what is typed.
 - **DNS settings are read-only; extra records are file-based.** The panel reads
-  headscale's `config.yaml` (and shows the DNS section) but never writes it.
+  Headscale's `config.yaml` (and shows the DNS section) but never writes it.
   Extra A/AAAA records can only be changed through the file named by
   `dns.extra_records_path`, only when the service user can write that file, and
   only for A/AAAA entries. Headscale applies the change by watching the file.
+  The systemd unit adds that file to `ReadWritePaths` when the installer finds
+  it writable; otherwise the page is read-only.
 - **No SSO, multi-user roles, browser SSH or machine agent.** There is one
   admin account.
 - **Self-signed certificate by default.** When the installer generates one,

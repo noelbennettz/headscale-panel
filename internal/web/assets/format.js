@@ -46,9 +46,3 @@ export function relative(seconds) {
 	return past ? t("just now") : t("in a moment");
 }
 
-export function blocklist(value) {
-	if (!value || value.length === 0) {
-		return "—";
-	}
-	return value.join(", ");
-}

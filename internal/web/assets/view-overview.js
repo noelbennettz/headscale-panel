@@ -1,6 +1,6 @@
 // The landing page: four figures about the tailnet and the machines that need
 // attention (expired or expiring within a week).
-import { el, button } from "./dom.js";
+import { el } from "./dom.js";
 import { t } from "./i18n.js";
 import { createTable, badge } from "./tables.js";
 import { pageHead, statCard, emptyState } from "./ui.js";

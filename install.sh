@@ -30,15 +30,16 @@ usage: ./install.sh [options]
 
 Without --tls-cert/--tls-key a self-signed certificate for --hostname is
 generated under /etc/headscale-panel/tls. Re-running the installer keeps the
-existing hidden path, TLS key and admin account.
+existing hidden path, TLS paths, headscale config, DNS records path, timeout
+and admin account. External TLS keys must be readable by headscale-panel.
 EOF
 }
 
 src_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 prefix=
 listen=
-headscale_bin=headscale
-headscale_config=/etc/headscale/config.yaml
+headscale_bin=
+headscale_config=
 dns_records=
 tls_cert=
 tls_key=
@@ -143,9 +144,15 @@ read_env() {
 existing_path=$(read_env HP_PATH)
 existing_listen=$(read_env HP_LISTEN)
 existing_dns_records=$(read_env HP_DNS_RECORDS_PATH)
+existing_hs_bin=$(read_env HP_HEADSCALE_BIN)
+existing_hs_config=$(read_env HP_HEADSCALE_CONFIG)
+existing_timeout=$(read_env HP_HEADSCALE_TIMEOUT)
 [[ -n $dns_records ]] || dns_records=$existing_dns_records
 [[ -n $listen ]] || listen=$existing_listen
 [[ -n $listen ]] || listen=:8443
+[[ -n $headscale_bin ]] || headscale_bin=${existing_hs_bin:-headscale}
+[[ -n $headscale_config ]] || headscale_config=${existing_hs_config:-/etc/headscale/config.yaml}
+timeout_value=${existing_timeout:-15s}
 secret_path=$existing_path
 if [[ -z $secret_path ]]; then
 	command -v openssl >/dev/null 2>&1 || die "openssl is needed to generate the hidden path"
@@ -175,7 +182,12 @@ install -d -m 0755 "$etc_dir"
 cert_path=$tls_cert
 key_path=$tls_key
 if [[ -z $cert_path && -z $key_path ]]; then
-	if [[ -f $etc_dir/tls/cert.pem && -f $etc_dir/tls/key.pem ]]; then
+	existing_cert=$(read_env HP_TLS_CERT)
+	existing_key=$(read_env HP_TLS_KEY)
+	if [[ -n $existing_cert && -n $existing_key && -r $existing_cert && -r $existing_key ]]; then
+		cert_path=$existing_cert
+		key_path=$existing_key
+	elif [[ -f $etc_dir/tls/cert.pem && -f $etc_dir/tls/key.pem ]]; then
 		cert_path=$etc_dir/tls/cert.pem
 		key_path=$etc_dir/tls/key.pem
 	else
@@ -199,14 +211,19 @@ elif [[ -z $cert_path || -z $key_path ]]; then
 	die "give both --tls-cert and --tls-key, or neither"
 fi
 [[ -r $cert_path && -r $key_path ]] || die "cannot read $cert_path or $key_path"
-
-# ── headscale access ─────────────────────────────────────────────────────────
 if [[ -z $prefix ]]; then
 	chgrp "$service_user" "$etc_dir/tls" 2>/dev/null || true
 	if [[ -f $etc_dir/tls/key.pem ]]; then
 		chgrp "$service_user" "$etc_dir/tls/key.pem" 2>/dev/null || true
 	fi
+	if ! runuser -u "$service_user" -- test -r "$cert_path" || ! runuser -u "$service_user" -- test -r "$key_path"; then
+		die "$service_user cannot read the TLS certificate or key ($cert_path / $key_path); make both readable by that user, e.g. chgrp $service_user … && chmod 0640 …"
+	fi
+fi
 
+# ── headscale access ─────────────────────────────────────────────────────────
+records_path=$dns_records
+if [[ -z $prefix ]]; then
 	hs_path=$(command -v "$headscale_bin" || true)
 	[[ -n $hs_path ]] || die "headscale binary not found ($headscale_bin); pass --headscale-bin"
 	headscale_bin=$hs_path
@@ -240,6 +257,7 @@ if [[ -z $prefix ]]; then
 		printf 'note: %s is not writable by %s; the DNS page will show records read-only.\n' "$records_path" "$service_user" >&2
 		printf '      to edit records from the panel run:\n' >&2
 		printf '        sudo chgrp %s %s && sudo chmod 0660 %s\n' "$service_user" "$records_path" "$records_path" >&2
+		records_path=
 	fi
 fi
 
@@ -259,7 +277,7 @@ HP_STATE_DIR=$state_dir
 HP_HEADSCALE_BIN=$headscale_bin
 HP_HEADSCALE_CONFIG=$cfg_value
 HP_DNS_RECORDS_PATH=$dns_records
-HP_HEADSCALE_TIMEOUT=15s
+HP_HEADSCALE_TIMEOUT=$timeout_value
 EOF
 )
 if [[ -z $prefix ]]; then
@@ -302,6 +320,7 @@ MemoryDenyWriteExecute=true
 CapabilityBoundingSet=
 AmbientCapabilities=
 ReadWritePaths=$state_dir
+${records_path:+ReadWritePaths=-$records_path}
 
 [Install]
 WantedBy=multi-user.target

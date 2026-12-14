@@ -38,9 +38,6 @@ func New(state *State, base, nonce string) *Auth {
 	return &Auth{state: state, base: base, nonce: nonce, now: time.Now, failures: make(map[string]*failureEntry)}
 }
 
-// Base returns the hidden prefix the panel is mounted under.
-func (a *Auth) Base() string { return a.base }
-
 // Allowed reports whether the request may reach a protected handler.
 // Unauthenticated browsers are sent to the login page; API callers get 401.
 func (a *Auth) Allowed(c fiber.Ctx) error {

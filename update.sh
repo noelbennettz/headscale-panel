@@ -19,8 +19,10 @@ usage: sudo ./update.sh [options]
   --no-systemd      do not restart the service
   -h, --help        show this help
 
-On a host install the hidden path, TLS files, DNS records path and admin
-account are kept; only the binary, unit file and environment file are rewritten.
+On a host install the hidden path, TLS paths/files, headscale config and
+binary path, DNS records path, timeout and admin account are kept; only the
+binary, unit file and environment file are rewritten, then the service is
+restarted.
 EOF
 }
 

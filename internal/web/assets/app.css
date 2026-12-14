@@ -110,12 +110,6 @@ body {
 a { color: inherit; text-decoration: none; }
 h1, h2, h3, p { margin: 0; }
 
-hr.sep {
-	margin: var(--space-4) 0;
-	border: 0;
-	border-top: 1px solid var(--border);
-}
-
 .skip {
 	position: absolute;
 	left: -9999px;
@@ -286,7 +280,6 @@ main[aria-busy="true"] { min-height: 40vh; }
 .card-head h3 { font-size: var(--size-body); font-weight: 600; }
 .card-head .right { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
 .card-body { padding: var(--space-4); }
-.card.flush .card-body { padding: 0; }
 
 /* ── Stats ───────────────────────────────────────────────────────────────── */
 
@@ -358,27 +351,6 @@ table.data tbody tr:hover { background: var(--card-hover); }
 table.data td.num { text-align: right; font-variant-numeric: tabular-nums; }
 table.data td.actions { width: 1%; white-space: nowrap; text-align: right; }
 table.data th.num { text-align: right; }
-table.data .primary { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-table.data .primary .name { font-weight: 500; }
-table.data .sub { font-size: var(--size-sm); color: var(--fg-dim); }
-
-.avatar {
-	width: 24px;
-	height: 24px;
-	border-radius: 6px;
-	background: var(--card-hover);
-	border: 1px solid var(--border);
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	font-size: var(--size-xs);
-	font-weight: 600;
-	color: var(--fg-muted);
-	flex: none;
-	text-transform: uppercase;
-}
-.avatar svg { width: 13px; height: 13px; fill: currentColor; opacity: 0.8; }
-
 /* ── Badges ──────────────────────────────────────────────────────────────── */
 
 .badge {
@@ -400,22 +372,9 @@ table.data .sub { font-size: var(--size-sm); color: var(--fg-dim); }
 .badge.bad { color: var(--bad); background: var(--bad-soft); border-color: transparent; }
 .badge.accent { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
 .badge.violet { color: var(--violet); background: var(--violet-soft); border-color: transparent; }
-.badge .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 /* A badge the page has nothing to say about is not drawn. The inline-flex above
    would otherwise beat the browser's own rule for the hidden attribute. */
 .badge[hidden] { display: none; }
-
-.meter {
-	height: 3px;
-	border-radius: 999px;
-	background: var(--border);
-	overflow: hidden;
-	margin-top: 4px;
-	min-width: 80px;
-}
-.meter > span { display: block; height: 100%; background: var(--accent); }
-.meter.warn > span { background: var(--warn); }
-.meter.bad > span { background: var(--bad); }
 
 
 /* ── Buttons ─────────────────────────────────────────────────────────────── */
@@ -483,9 +442,6 @@ input::placeholder { color: var(--fg-dim); }
 .switch { display: flex; align-items: center; gap: var(--space-2); font-size: var(--size-body); cursor: pointer; }
 .switch input { flex: none; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-3); }
-.grid .wide { grid-column: 1 / -1; }
-
 .toolbar {
 	display: flex;
 	align-items: center;
@@ -498,32 +454,6 @@ input::placeholder { color: var(--fg-dim); }
 .toolbar select { width: auto; min-width: 150px; }
 .toolbar .right { margin-left: auto; display: flex; gap: var(--space-2); align-items: center; }
 
-
-/* ── Monitoring card ─────────────────────────────────────────────────────── */
-
-.traffic { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
-.traffic .readout { display: flex; align-items: baseline; gap: var(--space-4); flex-wrap: wrap; }
-.traffic .figure {
-	font-size: 26px;
-	font-weight: 600;
-	letter-spacing: -0.02em;
-	font-variant-numeric: tabular-nums;
-}
-.traffic .split { display: flex; gap: var(--space-4); color: var(--fg-muted); font-size: var(--size-sm); }
-.traffic .split b { color: var(--fg); font-weight: 500; }
-.traffic svg.no-data { height: 28px; }
-.traffic svg { display: block; width: 100%; height: 72px; overflow: visible;
-	background: linear-gradient(to bottom, transparent calc(50% - 1px), var(--border) 50%, transparent calc(50% + 1px));
-}
-.traffic .legend { display: flex; gap: var(--space-4); font-size: var(--size-sm); color: var(--fg-dim); }
-.traffic .legend i {
-	display: inline-block;
-	width: 10px;
-	height: 2px;
-	border-radius: 2px;
-	margin-right: 6px;
-	vertical-align: middle;
-}
 
 /* ── Dialogs ─────────────────────────────────────────────────────────────── */
 
@@ -567,7 +497,6 @@ input::placeholder { color: var(--fg-dim); }
 	border-top: 1px solid var(--border);
 	flex-wrap: wrap;
 }
-.dialog-foot .spacer { margin-left: auto; }
 
 pre {
 	margin: 0;
@@ -731,8 +660,6 @@ img.qr {
 	   editor with the signature packets open) unusable on a phone. */
 	.dialog { max-height: calc(100dvh - 2 * var(--space-2)); }
 	.backdrop { padding: var(--space-2); }
-	.traffic .figure { font-size: 22px; }
-	.traffic .legend { flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
 	/* A thumb is not a cursor: every target grows to a size a finger can hit. */
 	.btn { height: 36px; padding: 0 12px; }
 	.btn.icon { width: 36px; }

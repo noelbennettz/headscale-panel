@@ -1,52 +1,64 @@
-# headscale-panel — a small web panel for a host-installed headscale
+# Headscale Panel — a web panel for a host-installed Headscale server
 
-`headscale-panel` is one Go binary that serves a web UI for a headscale server
-on the same host. The page is compiled into the binary, TLS is terminated by the
-panel itself, and nothing answers at `/`: the whole application lives under one
-hidden path prefix.
-
-> This tree documents `main`. No tagged release exists yet.
+> This tree documents the current `main`. There are no tagged releases yet.
 
 [![Go](https://img.shields.io/badge/Go-go.mod-00ADD8?logo=go&logoColor=white)](go.mod)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
+**Headscale Panel** (`headscale-panel`) is a web UI for a **Headscale** server on
+the same host. It is one Go binary with the page, stylesheet, renderer and three
+languages embedded; it terminates TLS itself and nothing answers at `/`: the
+whole application lives under one hidden path prefix.
+
 The panel runs as an unprivileged service user and calls the local `headscale`
-CLI over its Unix socket. It keeps no database: the only state is the admin
-password's argon2id hash and the login name, both in a root-only state
-directory. Its layout follows headplane (Overview, Machines with dialog-based
-registration, Users, Access control with structured rules/groups editing and a
-diff preview, DNS settings and extra records, Auth keys, Settings). The look
-follows Material 3 (Android 14): 20px cards, 28px dialogs, pill buttons and
-filled fields, in dark and light themes. The palette is black-and-white like
-Tailscale's site: black surfaces with a white primary in dark mode, white
-surfaces with a black primary in light mode, applied as a layer over the
-stylesheet that came from `amneziawg-ui`.
-The interface speaks English, Simplified Chinese and Traditional Chinese.
+CLI over its Unix socket with separate argv entries. No shell, Node runtime,
+container or database is involved; the only state is the admin password's
+argon2id hash and login name in a root-only state directory. Its pages follow
+headplane: Overview, Machines (registration, tags, routes, expiry), Users,
+Access control (structured rules and groups, diff preview, HuJSON editor), DNS
+(settings and extra records), Auth keys and Settings. The look follows Material
+3 (Android 14) in a black-and-white, Tailscale-like palette: dark surfaces with
+a white primary, light surfaces with a black primary, 20px cards, 28px dialogs,
+pill controls and filled fields. The interface speaks English, Simplified
+Chinese and Traditional Chinese.
+
+<p align="center">
+  <img src="screenshot.png" alt="Headscale Panel: light overview with the Headscale wordmark and UI-window icon in the sidebar, four summary cards and a nothing-needs-attention card"/>
+</p>
 
 ## Requirements
 
-- Linux with systemd, a running headscale (the versions pinned in CI are up to
-  date; the JSON the panel parses is the one from headscale v0.29).
+- Linux with systemd and a running Headscale server on the same host. The JSON
+  the panel parses is the one from Headscale v0.29 (tested against v0.29.7).
 - `headscale` on the same host and a Unix socket the service user's group can
-  use: `unix_socket_permission: "0770"` in headscale's `config.yaml`, and the
+  use: `unix_socket_permission: "0770"` in Headscale's `config.yaml`, with the
   config file group-readable (for example `root:headscale 0640`).
-- Root for the host install; `openssl` (to generate a self-signed certificate
-  when none is given); Go 1.26 to build, or a prebuilt binary via `--binary`.
-- A certificate and key for a real deployment. Without `--tls-cert`/`--tls-key`
-  the installer generates a self-signed one, which browsers warn about.
+- Root for the host install; `openssl` to generate the hidden path (and a
+  self-signed certificate when none is given); Go 1.26 to build, or a prebuilt
+  binary via `--binary`.
+- A certificate and key for a real deployment, both readable by the
+  `headscale-panel` service user. Without `--tls-cert`/`--tls-key` the installer
+  generates a self-signed one, which browsers warn about.
 
 ## Quick start
 
+From a checkout of this repository, on the Headscale host:
+
 ```sh
-git clone https://github.com/noelbennettz/headscale-panel.git
-cd headscale-panel
-sudo ./install.sh --hostname panel.example.com --tls-cert /etc/letsencrypt/live/panel.example.com/fullchain.pem --tls-key /etc/letsencrypt/live/panel.example.com/privkey.pem
+sudo ./install.sh --hostname panel.example.com
 ```
 
-The installer creates the `headscale-panel` service user, adds it to the group
-that owns headscale's config and socket, checks that the CLI works as that user,
+The installer creates the `headscale-panel` system user, adds it to the group
+that owns Headscale's config and socket, checks that the CLI works as that user,
 writes `/etc/headscale-panel/panel.env` and the systemd unit, starts the service
-and prints the URL and the one-time setup link.
+and prints the URL and the one-time setup link. For a real certificate pass it
+explicitly (the key must be readable by `headscale-panel`):
+
+```sh
+sudo ./install.sh --hostname panel.example.com \
+  --tls-cert /etc/letsencrypt/live/panel.example.com/fullchain.pem \
+  --tls-key  /etc/letsencrypt/live/panel.example.com/privkey.pem
+```
 
 Check it came up:
 
@@ -57,38 +69,51 @@ Check it came up:
   with an empty body; `curl -sk https://<host>:8443/<hidden-path>/` redirects to
   the setup page until a password exists and to the login page afterwards.
 - Open the setup link within an hour, choose the admin name and a password of at
-  least 12 characters, sign in, and the Overview page shows the headscale version
-  and the machine count.
+  least 12 characters, sign in, and Overview shows the Headscale version and
+  machine count.
 
 Update in one step with `sudo ./update.sh --pull`: it builds the checkout,
 replaces the binary, unit and environment file, keeps the hidden path, TLS
-files and admin account, and restarts the service. Remove it with
-`sudo ./uninstall.sh` — see [DOCS.md](DOCS.md#removal).
+paths/files, Headscale config and binary path, DNS records path, timeout and
+admin account, and restarts the service. Remove it with `sudo ./uninstall.sh` —
+see [DOCS.md](DOCS.md#removal).
 
 For a local test without root, `./install.sh --prefix DIR` installs everything
 under `DIR` and prints the command to run the binary in the foreground.
+
+### Losing the admin password
+
+The password cannot be recovered. Remove `admin.hash` from
+`/var/lib/headscale-panel`, restart `headscale-panel`, and the journal prints a
+new one-time setup link. Changing the password or username in Settings signs
+every session out.
 
 ## Documentation
 
 | Document | Contents |
 | --- | --- |
-| [DOCS.md](DOCS.md) | Pages and operations, configuration reference, TLS, hidden path, headscale permissions, API, state, tests, removal |
-| [SECURITY.md](SECURITY.md) | Security model and limits: what the service user can do, the hidden path, reporting a problem |
+| [DOCS.md](DOCS.md) | Features, architecture, building/running, configuration, TLS, hidden path, permissions, API, tests, FAQ, removal |
+| [SECURITY.md](SECURITY.md) | Security model and limits: service user, hidden path, secrets, hardening, reporting |
+| [e2e/README.md](e2e/README.md) | Desktop, mobile and light/dark browser tests with a stateful fake Headscale |
 | [install.sh](install.sh) | Host installer: service user, config, TLS, systemd unit, setup link |
 | [update.sh](update.sh) | One-step update: build or `--pull`, install, restart, keep settings |
-| [uninstall.sh](uninstall.sh) | Removes the service and its files; never touches headscale |
-| [e2e/](e2e/) | Desktop and mobile Playwright UI tests with a stateful fake headscale |
+| [uninstall.sh](uninstall.sh) | Removes the service and its files; never touches Headscale |
 
 ## Security
 
-The panel acts with everything headscale's CLI can do: delete nodes, destroy
-users, mint pre-auth keys. Run it only on the headscale host, keep the hidden
+The panel acts with everything Headscale's CLI can do: delete nodes, destroy
+users, mint pre-auth keys. Run it only on the Headscale host, keep the hidden
 path secret, and treat the admin password as the tailnet's admin password. The
 hidden path hides the panel from scanners; it is not authentication.
 
 ## Licence
 
-AGPL-3.0 — see [LICENSE](LICENSE). The base stylesheet and parts of the embedded
-front end come from `noelbennettz/amneziawg-ui` (AGPL-3.0), with a Material 3
-visual layer on top; the page structure follows `tale/headplane` (MIT).
-`headscale` is BSD-3-Clause and is not bundled.
+**[AGPL-3.0](LICENSE)** — running a modified panel as a network service gives
+its users the right to the source of that version.
+
+### Origins
+
+The base stylesheet and parts of the embedded front end come from
+`noelbennettz/amneziawg-ui` (AGPL-3.0), with a Material 3 black-and-white layer
+on top; the page layout follows `tale/headplane` (MIT). `headscale` is
+BSD-3-Clause and is not bundled.
