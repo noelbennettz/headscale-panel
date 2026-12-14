@@ -815,37 +815,37 @@ table.data.detail td:first-child { width: 180px; white-space: nowrap; }
 .diff-same { color: var(--fg-muted); }
 [hidden] { display: none !important; }
 
-/* ── Material 3 (Android 14) layer ───────────────────────────────────────── */
+/* ── Material 3 layer (black & white, Tailscale-like) ───────────────────── */
 
-/* The layout stays the panel's own; colour, shape and interaction follow
-   Material 3 (Material You): tonal surface containers, a lavender primary,
-   pill-shaped buttons, filled fields, 20px cards and 28px dialogs. */
+/* Shape and interaction follow Material 3; colour is a two-tone system:
+   black surfaces with white primary in dark, white surfaces with black
+   primary in light, close to the Tailscale site. */
 
 :root {
 	color-scheme: dark;
-	--bg: #141218;
-	--bg-elev: #1d1b20;
-	--card: #211f26;
-	--card-hover: #2b2930;
-	--border: #49454f;
-	--border-strong: #938f99;
-	--fg: #e6e0e9;
-	--fg-muted: #cac4d0;
-	--fg-dim: #938f99;
-	--accent: #d0bcff;
-	--accent-fg: #381e72;
-	--accent-soft: #4a4458;
-	--accent-line: #d0bcff;
-	--ok: #8bd99f;
-	--ok-soft: #173722;
-	--warn: #f7c46c;
-	--warn-soft: #3d2e0a;
-	--bad: #ffb4ab;
-	--bad-soft: #690005;
-	--violet: #cfbcff;
-	--violet-soft: #3b2f5c;
-	--snackbar-bg: #e6e0e9;
-	--snackbar-fg: #322f35;
+	--bg: #000000;
+	--bg-elev: #0d0d0d;
+	--card: #141414;
+	--card-hover: #212121;
+	--border: #3a3a3a;
+	--border-strong: #6b6b6b;
+	--fg: #f5f5f5;
+	--fg-muted: #b3b3b3;
+	--fg-dim: #8a8a8a;
+	--accent: #ffffff;
+	--accent-fg: #000000;
+	--accent-soft: #2a2a2a;
+	--accent-line: #ffffff;
+	--ok: #8ae0a6;
+	--ok-soft: #12301d;
+	--warn: #f0c36a;
+	--warn-soft: #3a2c0b;
+	--bad: #f87171;
+	--bad-soft: #3a1212;
+	--violet: #d4d4d4;
+	--violet-soft: #2a2a2a;
+	--snackbar-bg: #f5f5f5;
+	--snackbar-fg: #111111;
 	--radius-sm: 8px;
 	--radius: 12px;
 	--radius-lg: 20px;
@@ -855,34 +855,34 @@ table.data.detail td:first-child { width: 180px; white-space: nowrap; }
 	--size-md: 15px;
 	--size-lg: 17px;
 	--size-xl: 24px;
-	--font: "Roboto", "Noto Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, "Noto Sans SC", "Noto Sans TC", "PingFang SC", "Microsoft YaHei", sans-serif;
+	--font: "Inter", "Roboto", "Noto Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, "Noto Sans SC", "Noto Sans TC", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
 [data-theme="light"] {
 	color-scheme: light;
-	--bg: #fef7ff;
-	--bg-elev: #f7f2fa;
-	--card: #f3edf7;
-	--card-hover: #e8def8;
-	--border: #cac4d0;
-	--border-strong: #79747e;
-	--fg: #1d1b20;
-	--fg-muted: #49454f;
-	--fg-dim: #79747e;
-	--accent: #6750a4;
+	--bg: #ffffff;
+	--bg-elev: #f5f5f5;
+	--card: #f5f5f5;
+	--card-hover: #e5e5e5;
+	--border: #d4d4d4;
+	--border-strong: #737373;
+	--fg: #0a0a0a;
+	--fg-muted: #525252;
+	--fg-dim: #737373;
+	--accent: #111111;
 	--accent-fg: #ffffff;
-	--accent-soft: #eaddff;
-	--accent-line: #6750a4;
-	--ok: #1b6b32;
-	--ok-soft: #c8ecd0;
-	--warn: #7a5900;
-	--warn-soft: #ffdfa0;
-	--bad: #b3261e;
-	--bad-soft: #ffdad6;
-	--violet: #6750a4;
-	--violet-soft: #eaddff;
-	--snackbar-bg: #322f35;
-	--snackbar-fg: #f5eff7;
+	--accent-soft: #e5e5e5;
+	--accent-line: #111111;
+	--ok: #166534;
+	--ok-soft: #dcfce7;
+	--warn: #854d0e;
+	--warn-soft: #fef3c7;
+	--bad: #b91c1c;
+	--bad-soft: #fee2e2;
+	--violet: #404040;
+	--violet-soft: #e5e5e5;
+	--snackbar-bg: #111111;
+	--snackbar-fg: #fafafa;
 }
 
 body { font-size: var(--size-body); letter-spacing: 0.01em; }
@@ -923,7 +923,7 @@ body { font-size: var(--size-body); letter-spacing: 0.01em; }
 	font-weight: 600;
 }
 [data-theme="light"] .nav-item.active,
-[data-theme="light"] .nav-item[aria-current="page"] { color: #21005d; }
+[data-theme="light"] .nav-item[aria-current="page"] { color: #000000; }
 .nav-item.active svg,
 .nav-item[aria-current="page"] svg { fill: currentColor; opacity: 1; }
 .nav-count { font-size: 12px; color: inherit; opacity: 0.8; }
@@ -1020,7 +1020,7 @@ table.data tbody tr:hover { background: var(--card-hover); }
 .btn.filled { background: var(--accent); color: var(--accent-fg); border-color: transparent; }
 .btn.filled:hover { background: var(--accent); border-color: transparent; filter: brightness(1.08); }
 .btn.tonal { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
-[data-theme="light"] .btn.tonal { color: #21005d; }
+[data-theme="light"] .btn.tonal { color: #000000; }
 .btn.tonal:hover { background: var(--accent-soft); border-color: transparent; filter: brightness(1.04); }
 .btn.danger { background: var(--bad-soft); color: var(--bad); border-color: transparent; }
 .btn.danger:hover { background: var(--bad-soft); filter: brightness(1.06); border-color: transparent; }
@@ -1062,7 +1062,7 @@ textarea { border-radius: 16px; min-height: 160px; }
 .tabs .btn { height: 36px; padding: 0 16px; font-size: 13px; border: 0; }
 .tabs .btn:hover { background: var(--card-hover); border-color: transparent; }
 .tabs .btn.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-[data-theme="light"] .tabs .btn.active { color: #21005d; }
+[data-theme="light"] .tabs .btn.active { color: #000000; }
 .section-head { gap: 12px; margin-top: 4px; }
 .section-head h3 { font-size: 17px; font-weight: 500; }
 .section-head .actions { gap: 8px; }

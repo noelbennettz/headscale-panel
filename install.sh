@@ -313,13 +313,14 @@ link=
 if [[ -z $prefix && $no_systemd -eq 0 ]]; then
 	command -v systemctl >/dev/null 2>&1 || die "systemctl not found; pass --no-systemd to skip starting the service"
 	systemctl daemon-reload
-	systemctl enable --now headscale-panel
+	systemctl enable headscale-panel
+	systemctl restart headscale-panel
 	sleep 1.5
 	link=$(journalctl -u headscale-panel --no-pager -n 40 -o cat 2>/dev/null |
 		grep -oE 'https://[^ ]+/setup\?token=[^ ]+' | tail -1 || true)
 	link=${link//<host>/$hostname}
-	if [[ -z $link ]]; then
-		printf 'service started; no setup link in the journal (it exists only on the first start).\n' >&2
+	if [[ -z $link && ! -f $state_dir/admin.hash ]]; then
+		printf 'service started; no setup link in the journal yet.\n' >&2
 		printf 'see the log: sudo journalctl -u headscale-panel -n 20\n' >&2
 	fi
 elif [[ -z $prefix ]]; then

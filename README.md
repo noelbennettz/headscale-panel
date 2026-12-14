@@ -16,9 +16,11 @@ password's argon2id hash and the login name, both in a root-only state
 directory. Its layout follows headplane (Overview, Machines with dialog-based
 registration, Users, Access control with structured rules/groups editing and a
 diff preview, DNS settings and extra records, Auth keys, Settings). The look
-follows Material 3 (Android 14): tonal surface containers, a lavender primary,
-pill buttons, filled fields, 20px cards and 28px dialogs, in dark and light
-themes, applied as a layer over the stylesheet that came from `amneziawg-ui`.
+follows Material 3 (Android 14): 20px cards, 28px dialogs, pill buttons and
+filled fields, in dark and light themes. The palette is black-and-white like
+Tailscale's site: black surfaces with a white primary in dark mode, white
+surfaces with a black primary in light mode, applied as a layer over the
+stylesheet that came from `amneziawg-ui`.
 The interface speaks English, Simplified Chinese and Traditional Chinese.
 
 ## Requirements
@@ -58,8 +60,9 @@ Check it came up:
   least 12 characters, sign in, and the Overview page shows the headscale version
   and the machine count.
 
-Update by pulling and running the installer again: it replaces the binary and
-unit and keeps the hidden path, TLS files and admin account. Remove it with
+Update in one step with `sudo ./update.sh --pull`: it builds the checkout,
+replaces the binary, unit and environment file, keeps the hidden path, TLS
+files and admin account, and restarts the service. Remove it with
 `sudo ./uninstall.sh` — see [DOCS.md](DOCS.md#removal).
 
 For a local test without root, `./install.sh --prefix DIR` installs everything
@@ -72,7 +75,9 @@ under `DIR` and prints the command to run the binary in the foreground.
 | [DOCS.md](DOCS.md) | Pages and operations, configuration reference, TLS, hidden path, headscale permissions, API, state, tests, removal |
 | [SECURITY.md](SECURITY.md) | Security model and limits: what the service user can do, the hidden path, reporting a problem |
 | [install.sh](install.sh) | Host installer: service user, config, TLS, systemd unit, setup link |
+| [update.sh](update.sh) | One-step update: build or `--pull`, install, restart, keep settings |
 | [uninstall.sh](uninstall.sh) | Removes the service and its files; never touches headscale |
+| [e2e/](e2e/) | Desktop and mobile Playwright UI tests with a stateful fake headscale |
 
 ## Security
 

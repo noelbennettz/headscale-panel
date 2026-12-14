@@ -28,12 +28,14 @@ socket with separate argv entries. No shell is involved, no Node runtime, no
 container, no database and no state beyond two small files in the state
 directory.
 
-The look follows Material 3 (Android 14 / Material You): tonal surface
-containers in dark and light themes, a lavender primary, a Navigation Drawer
+The look follows Material 3 (Android 14 / Material You): a Navigation Drawer
 with a pill-shaped active item, pill buttons and chips, filled fields, 20px
-cards and 28px dialogs. It is applied as a layer over the neutral stylesheet
-that came from `amneziawg-ui`. The page set follows headplane: Overview,
-Machines, Users, Access control, DNS, Auth keys and Settings.
+cards and 28px dialogs. The palette is a Tailscale-like two-tone scheme: pure
+black surfaces with a white primary in dark mode, white surfaces with a black
+primary in light mode; status colours stay semantic. It is applied as a layer
+over the neutral stylesheet that came from `amneziawg-ui`. The page set follows
+headplane: Overview, Machines, Users, Access control, DNS, Auth keys and
+Settings.
 
 ## Install and update
 
@@ -65,8 +67,18 @@ What the installer does:
    generated hidden path, then writes and starts the systemd unit.
 5. Prints the URL and, when found in the journal, the one-time setup link.
 
-Re-running the installer is the update path: it replaces the binary and unit,
-keeps the existing hidden path and TLS files, and leaves the admin account.
+Update in one command on the host:
+
+```sh
+sudo ./update.sh --pull        # git pull --ff-only, build, reinstall, restart
+sudo ./update.sh --binary PATH # install a prebuilt binary instead of building
+```
+
+`update.sh` requires an existing install, keeps the hidden path, TLS files, DNS
+records path and admin account, replaces the binary, unit and environment file,
+and restarts the service (a plain re-run of `install.sh` does the same). It
+also takes `--prefix DIR` and `--no-systemd` for test installs. Running
+`install.sh` again is supported for initial setup or recovery.
 `systemctl reload headscale-panel` sends `SIGHUP` and reloads the certificate.
 
 For a local test without root, `./install.sh --prefix DIR` puts the binary,
@@ -297,9 +309,21 @@ keys and policy.
 go test ./...                                    # unit and HTTP tests, fake headscale
 go vet ./...
 go build ./...
-bash -n install.sh uninstall.sh
-shellcheck install.sh uninstall.sh
+bash -n install.sh update.sh uninstall.sh
+shellcheck install.sh update.sh uninstall.sh
+(cd e2e && go test -v ./...)                     # headless Chrome, desktop + 390px phone
 ```
+
+The `e2e` module builds the panel, starts it with a generated certificate and a
+stateful fake headscale, and drives Chrome through setup, login, every page and
+its dialogs at 1500×950 and 390×844: sidebar navigation and mobile drawer,
+theme toggle colours (`rgb(0, 0, 0)` / `rgb(255, 255, 255)`), machine
+rename/tags/routes/registration/delete, user create/rename/delete, ACL rule and
+group editing with preview/save, DNS record add and rejected invalid value,
+auth-key create/delete, certificate reload, dialog fit and no horizontal page
+overflow on any page, with browser console errors failing the test. It needs
+Go, Chrome (`channel: chrome`), Python 3 for the fake CLI and the Playwright
+driver; no Docker and no headscale binary.
 
 The HTTP tests build the Fiber app with a fake `headscale` shell script and
 cover: empty 404 outside the hidden path, setup token and login flow, cookie

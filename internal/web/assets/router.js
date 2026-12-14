@@ -93,7 +93,7 @@ export function wireTheme() {
 			localStorage.setItem("theme", next);
 		} catch {}
 		const meta = document.querySelector('meta[name="theme-color"]');
-		if (meta) meta.content = next === "dark" ? "#141218" : "#fef7ff";
+		if (meta) meta.content = next === "dark" ? "#000000" : "#ffffff";
 	});
 }
 
@@ -102,13 +102,26 @@ export function wireMobile() {
 	const sidebar = document.getElementById("sidebar");
 	if (!toggle || !sidebar) return;
 	const close = () => {
-		sidebar.classList.remove("open");
+		delete document.body.dataset.nav;
 		toggle.setAttribute("aria-expanded", "false");
 	};
-	toggle.addEventListener("click", () => {
-		const open = sidebar.classList.toggle("open");
-		toggle.setAttribute("aria-expanded", String(open));
+	toggle.addEventListener("click", (event) => {
+		event.stopPropagation();
+		if (document.body.dataset.nav === "open") {
+			close();
+			return;
+		}
+		document.body.dataset.nav = "open";
+		toggle.setAttribute("aria-expanded", "true");
 	});
-	document.getElementById("main").addEventListener("click", close);
+	document.addEventListener("click", (event) => {
+		if (document.body.dataset.nav !== "open") return;
+		if (sidebar.contains(event.target) || toggle.contains(event.target)) return;
+		close();
+	});
+	sidebar.addEventListener("click", (event) => {
+		if (event.target.closest && event.target.closest("a.nav-item")) close();
+	});
+	window.addEventListener("popstate", close);
 	return close;
 }
