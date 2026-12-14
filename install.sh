@@ -26,12 +26,16 @@ usage: ./install.sh [options]
   --binary PATH             prebuilt headscale-panel binary
   --prefix DIR              install under DIR without useradd/systemctl (local test)
   --no-systemd              write the unit but do not enable or start it
+  --check                   check dependencies and host readiness, then exit
+  --install-deps            install missing OS/Go packages with the host package manager
   -h, --help                show this help
 
 Without --tls-cert/--tls-key a self-signed certificate for --hostname is
 generated under /etc/headscale-panel/tls. Re-running the installer keeps the
 existing hidden path, TLS paths, headscale config, DNS records path, timeout
 and admin account. External TLS keys must be readable by headscale-panel.
+The preflight runs before any file or service is changed; missing tools are
+reported with a ready-to-copy package command.
 EOF
 }
 
@@ -46,6 +50,8 @@ tls_key=
 hostname=$(hostname -f 2>/dev/null || hostname 2>/dev/null || echo localhost)
 binary=
 no_systemd=0
+check_only=0
+install_deps=0
 
 while (($#)); do
 	case $1 in
@@ -95,6 +101,8 @@ while (($#)); do
 		shift
 		;;
 	--no-systemd) no_systemd=1 ;;
+	--check) check_only=1 ;;
+	--install-deps) install_deps=1 ;;
 	-h | --help)
 		usage
 		exit 0
@@ -107,6 +115,9 @@ done
 if [[ -z $prefix && $(id -u) -ne 0 ]]; then
 	die "run as root (sudo ./install.sh), or use --prefix DIR for a local test install"
 fi
+if ((install_deps)) && [[ $(id -u) -ne 0 ]]; then
+	die "--install-deps needs root (run with sudo, or install the packages yourself)"
+fi
 [[ -n $hostname ]] || hostname=localhost
 
 bin_path=${prefix}/usr/local/bin/headscale-panel
@@ -114,26 +125,6 @@ etc_dir=${prefix}/etc/headscale-panel
 state_dir=${prefix}/var/lib/headscale-panel
 unit_file=${prefix}/etc/systemd/system/headscale-panel.service
 env_file=$etc_dir/panel.env
-
-# ── binary ────────────────────────────────────────────────────────────────────
-tmp_build=
-if [[ -n $binary ]]; then
-	[[ -x $binary ]] || die "binary not executable: $binary"
-elif [[ -x $src_dir/headscale-panel ]]; then
-	binary=$src_dir/headscale-panel
-else
-	command -v go >/dev/null 2>&1 ||
-		die "no prebuilt $src_dir/headscale-panel and go is not installed; run 'go build -o headscale-panel .' or pass --binary"
-	tmp_build=$(mktemp -d)
-	binary=$tmp_build/headscale-panel
-	(cd "$src_dir" && go build -o "$binary" .)
-fi
-cleanup() {
-	if [[ -n $tmp_build ]]; then
-		rm -rf "$tmp_build"
-	fi
-}
-trap cleanup EXIT
 
 # ── existing settings (a reinstall keeps the hidden path and the account) ─────
 read_env() {
@@ -153,9 +144,185 @@ existing_timeout=$(read_env HP_HEADSCALE_TIMEOUT)
 [[ -n $headscale_bin ]] || headscale_bin=${existing_hs_bin:-headscale}
 [[ -n $headscale_config ]] || headscale_config=${existing_hs_config:-/etc/headscale/config.yaml}
 timeout_value=${existing_timeout:-15s}
+
+# ── dependency preflight ─────────────────────────────────────────────────────
+detect_pm() {
+	local candidate
+	for candidate in apt-get dnf yum pacman zypper apk; do
+		if command -v "$candidate" >/dev/null 2>&1; then
+			printf '%s\n' "$candidate"
+			return
+		fi
+	done
+}
+
+pkg_for() {
+	case $1 in
+	openssl) printf 'openssl\n' ;;
+	systemctl | journalctl) printf 'systemd\n' ;;
+	useradd | usermod)
+		case ${pm:-} in
+		apt-get) printf 'passwd\n' ;;
+		apk) printf 'shadow\n' ;;
+		*) printf 'shadow-utils\n' ;;
+		esac
+		;;
+	runuser) printf 'util-linux\n' ;;
+	install | stat | chgrp | chmod | mktemp | dirname | head | id) printf 'coreutils\n' ;;
+	hostname) printf 'hostname\n' ;;
+	awk) printf 'gawk\n' ;;
+	sed) printf 'sed\n' ;;
+	grep) printf 'grep\n' ;;
+	go)
+		case ${pm:-} in
+		apt-get) printf 'golang-go\n' ;;
+		apk | pacman) printf 'go\n' ;;
+		*) printf 'golang\n' ;;
+		esac
+		;;
+	git) printf 'git\n' ;;
+	*) printf '%s\n' "$1" ;;
+	esac
+}
+
+install_hint() {
+	local pkgs="$*"
+	case ${pm:-} in
+	apt-get) printf 'sudo apt-get update && sudo apt-get install -y %s' "$pkgs" ;;
+	dnf) printf 'sudo dnf install -y %s' "$pkgs" ;;
+	yum) printf 'sudo yum install -y %s' "$pkgs" ;;
+	pacman) printf 'sudo pacman -S --needed --noconfirm %s' "$pkgs" ;;
+	zypper) printf 'sudo zypper --non-interactive install %s' "$pkgs" ;;
+	apk) printf 'sudo apk add %s' "$pkgs" ;;
+	*) printf 'use your package manager to install: %s' "$pkgs" ;;
+	esac
+}
+
+install_packages() {
+	local -a pkgs=("$@")
+	[[ -n ${pm:-} ]] ||
+		die "no supported package manager found (apt-get, dnf, yum, pacman, zypper, apk); install these packages manually: ${pkgs[*]}"
+	printf 'install: installing missing packages with %s: %s\n' "$pm" "${pkgs[*]}" >&2
+	case $pm in
+	apt-get)
+		apt-get update || die "apt-get update failed; install these packages manually: ${pkgs[*]}"
+		env DEBIAN_FRONTEND=noninteractive apt-get install -y "${pkgs[@]}" ||
+			die "could not install: ${pkgs[*]}"
+		;;
+	dnf | yum) "$pm" install -y "${pkgs[@]}" || die "could not install: ${pkgs[*]}" ;;
+	pacman) pacman -Sy --needed --noconfirm "${pkgs[@]}" || die "could not install: ${pkgs[*]}" ;;
+	zypper) zypper --non-interactive install "${pkgs[@]}" || die "could not install: ${pkgs[*]}" ;;
+	apk) apk add "${pkgs[@]}" || die "could not install: ${pkgs[*]}" ;;
+	esac
+}
+
+# ── dependency preflight ─────────────────────────────────────────────────────
+# Everything that can be checked without touching the host happens here, so a
+# minimal machine fails with one clear list instead of a half-written install.
+pm=$(detect_pm)
+need_build=0
+if [[ -n $binary ]]; then
+	[[ -x $binary ]] || die "binary not executable: $binary"
+elif [[ -x $src_dir/headscale-panel ]]; then
+	binary=$src_dir/headscale-panel
+else
+	need_build=1
+fi
+
+required=(openssl install stat chgrp chmod mktemp dirname head sed awk grep id)
+if [[ -z $prefix ]]; then
+	required+=(systemctl journalctl useradd usermod runuser hostname)
+fi
+if ((need_build)); then
+	required+=(go)
+fi
+missing=()
+for cmd in "${required[@]}"; do
+	command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
+done
+if ((${#missing[@]})); then
+	pkgs=()
+	declare -A seen_pkgs=()
+	for cmd in "${missing[@]}"; do
+		pkg=$(pkg_for "$cmd")
+		if [[ -z ${seen_pkgs[$pkg]:-} ]]; then
+			seen_pkgs[$pkg]=1
+			pkgs+=("$pkg")
+		fi
+	done
+	if ((install_deps)); then
+		install_packages "${pkgs[@]}"
+		missing=()
+		for cmd in "${required[@]}"; do
+			command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
+		done
+		if ((${#missing[@]})); then
+			die "still missing after package install: ${missing[*]} (install these packages manually: ${pkgs[*]})"
+		fi
+	else
+		printf 'install: missing required commands: %s\n' "${missing[*]}" >&2
+		printf 'install: install them first:\n  %s\n' "$(install_hint "${pkgs[@]}")" >&2
+		printf 'install: or rerun with: sudo ./install.sh --install-deps …\n' >&2
+		if ((need_build)); then
+			printf 'install: Go builds the panel from source; pass --binary PATH to skip Go.\n' >&2
+		fi
+		exit 1
+	fi
+fi
+
+if [[ -z $prefix ]]; then
+	[[ -d /run/systemd/system ]] ||
+		die "systemd is not running on this host; the host install needs systemd (use --prefix DIR for a local test install)"
+	hs_path=$(command -v "$headscale_bin" || true)
+	if [[ -z $hs_path ]]; then
+		die "headscale binary not found ($headscale_bin). Install Headscale first (https://headscale.net/stable/setup/installation/) or pass --headscale-bin PATH"
+	fi
+	headscale_bin=$hs_path
+	[[ -f $headscale_config ]] ||
+		die "headscale config not found: $headscale_config (pass --headscale-config PATH)"
+	socket=$(awk -F'[:][[:space:]]*' '/^unix_socket:/{gsub(/["\047]/,"",$2); sub(/[[:space:]]*#.*/,"",$2); print $2; exit}' "$headscale_config")
+	socket=${socket:-/var/run/headscale/headscale.sock}
+	[[ -S $socket ]] ||
+		die "headscale socket not found at $socket; start Headscale first and set unix_socket_permission: \"0770\" in $headscale_config"
+	if ! "$headscale_bin" --config "$headscale_config" users list -o json >/dev/null 2>&1; then
+		die "headscale CLI check failed as root; make sure Headscale is running and its config/socket are usable before installing"
+	fi
+fi
+
+if [[ -n $tls_cert || -n $tls_key ]]; then
+	[[ -n $tls_cert && -n $tls_key ]] || die "give both --tls-cert and --tls-key, or neither"
+	[[ -r $tls_cert && -r $tls_key ]] || die "cannot read $tls_cert or $tls_key"
+	openssl x509 -in "$tls_cert" -noout >/dev/null 2>&1 ||
+		die "$tls_cert is not a valid PEM certificate"
+	openssl pkey -in "$tls_key" -noout >/dev/null 2>&1 ||
+		die "$tls_key is not a valid PEM private key"
+fi
+
+if ((check_only)); then
+	if [[ -z $prefix ]]; then
+		printf 'install: preflight OK (host install)\n'
+	else
+		printf 'install: preflight OK (prefix install under %s)\n' "$prefix"
+	fi
+	exit 0
+fi
+
+# ── binary ────────────────────────────────────────────────────────────────────
+tmp_build=
+if ((need_build)); then
+	tmp_build=$(mktemp -d)
+	binary=$tmp_build/headscale-panel
+	(cd "$src_dir" && go build -o "$binary" .)
+fi
+cleanup() {
+	if [[ -n $tmp_build ]]; then
+		rm -rf "$tmp_build"
+	fi
+}
+trap cleanup EXIT
+
 secret_path=$existing_path
 if [[ -z $secret_path ]]; then
-	command -v openssl >/dev/null 2>&1 || die "openssl is needed to generate the hidden path"
 	secret_path="/$(openssl rand -hex 16)"
 fi
 

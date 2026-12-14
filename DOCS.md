@@ -220,7 +220,32 @@ Installer options:
 | `--binary PATH` | built | Prebuilt `headscale-panel` binary |
 | `--prefix DIR` | unset | Install under `DIR` without `useradd`/systemd (local test) |
 | `--no-systemd` | off | Write the unit but do not enable or start it |
+| `--check` | off | Run the dependency/host preflight only and exit without changes |
+| `--install-deps` | off | Install missing OS/Go packages via the detected package manager (needs root) |
 | `-h`, `--help` | — | Show usage |
+
+### Dependency preflight
+
+Before creating a user, directory or binary, `install.sh` checks everything it
+needs and reports all missing pieces at once:
+
+- OS tools (`openssl`, coreutils, `sed`, `awk`, `grep`, and on a host also
+  `systemctl`, `journalctl`, `useradd`, `usermod`, `runuser`);
+- `go` when building from source (skipped with `--binary PATH` or a prebuilt
+  `headscale-panel` in the checkout);
+- on a host: systemd is running, the Headscale binary and config exist, the
+  Headscale Unix socket exists, and `headscale users list -o json` works as
+  root;
+- a supplied `--tls-cert`/`--tls-key` pair is present, readable and parses as
+  PEM.
+
+Missing packages are printed as a ready-to-copy command for apt-get, dnf, yum,
+pacman, zypper or apk; `--install-deps` runs that package manager to install
+them, including `golang-go`/`golang` when Go is needed. Headscale itself is
+never installed automatically: its binary/config/socket must already exist and
+the error tells you to install Headscale or pass `--headscale-bin`/`--headscale-config`.
+No files are touched while the preflight fails. `--check` runs only this
+preflight and exits 0/1, so a minimal host can be inspected before installing.
 
 What the installer does:
 
@@ -255,7 +280,10 @@ sudo ./update.sh --binary PATH # install a prebuilt binary instead of building
 
 `update.sh` requires an existing install (`panel.env`), replaces the binary,
 unit and environment file, keeps every setting listed above, and restarts the
-service. It also takes `--prefix DIR` and `--no-systemd` for test installs.
+service. It also takes `--prefix DIR`, `--no-systemd` and `--install-deps` for
+test installs; before pulling or building it reports missing `git`/`go` with
+the same package hints (`--binary PATH` avoids the Go toolchain, omitting
+`--pull` avoids git).
 `systemctl reload headscale-panel` sends `SIGHUP` and reloads the TLS
 certificate without restarting.
 
@@ -582,6 +610,18 @@ login URL from the Machines dialog (node joined with "Success.").
 
 
 ## FAQ
+
+### What if the host is missing dependencies?
+
+Run `sudo ./install.sh --check` first: it changes nothing and lists every
+missing command with one package-manager command. Either run that command or
+rerun with `--install-deps` to install missing OS/Go packages with apt-get, dnf,
+yum, pacman, zypper or apk. Headscale itself is not installed automatically:
+install Headscale first (or point `--headscale-bin`/`--headscale-config` at it)
+and make sure it is running with its Unix socket present. If Go is only needed
+to build, `--binary PATH` skips the Go requirement, and `--prefix DIR` tests the
+panel without systemd or root. The preflight runs before any file, user or
+service is changed.
 
 ### Do I need HTTPS, and how do I get a certificate?
 

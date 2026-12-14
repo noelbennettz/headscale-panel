@@ -35,7 +35,11 @@ Chinese and Traditional Chinese.
   config file group-readable (for example `root:headscale 0640`).
 - Root for the host install; `openssl` to generate the hidden path (and a
   self-signed certificate when none is given); Go 1.26 to build, or a prebuilt
-  binary via `--binary`.
+  binary via `--binary`. The installer checks dependencies before changing
+  anything and prints a ready-to-copy package command when something is
+  missing; `--install-deps` can install missing OS/Go packages automatically
+  (apt-get, dnf, yum, pacman, zypper, apk). Headscale itself must already be
+  installed.
 - A certificate and key for a real deployment, both readable by the
   `headscale-panel` service user. Without `--tls-cert`/`--tls-key` the installer
   generates a self-signed one, which browsers warn about.
@@ -47,8 +51,13 @@ From a checkout of this repository, on the Headscale host:
 ```sh
 git clone https://github.com/noelbennettz/headscale-panel.git
 cd headscale-panel
+sudo ./install.sh --hostname panel.example.com --check   # optional preflight
 sudo ./install.sh --hostname panel.example.com
 ```
+
+If the preflight names missing OS/Go packages, either run the printed package
+command or let the installer do it with `sudo ./install.sh --install-deps
+--hostname panel.example.com`.
 
 The installer creates the `headscale-panel` system user, adds it to the group
 that owns Headscale's config and socket, checks that the CLI works as that user,
