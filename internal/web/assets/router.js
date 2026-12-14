@@ -10,6 +10,7 @@ const NAV = [
 	{ view: "machines", path: "machines", label: "Machines", icon: "server" },
 	{ view: "users", path: "users", label: "Users", icon: "users" },
 	{ view: "acl", path: "access-control", label: "Access control", icon: "shield" },
+	{ view: "dns", path: "dns", label: "DNS", icon: "globe" },
 	{ view: "keys", path: "auth-keys", label: "Auth keys", icon: "key" },
 	{ section: "Settings" },
 	{ view: "settings", path: "settings", label: "Settings", icon: "settings" },

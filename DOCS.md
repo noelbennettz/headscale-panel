@@ -46,7 +46,8 @@ Without `--tls-cert`/`--tls-key` the installer generates a self-signed
 certificate under `/etc/headscale-panel/tls` for `--hostname` (default: the
 host's FQDN). Other options: `--listen ADDR` (default `:8443`),
 `--headscale-bin PATH` (default `headscale`), `--headscale-config PATH` (default
-`/etc/headscale/config.yaml`), `--binary PATH`, `--no-systemd`.
+`/etc/headscale/config.yaml`), `--dns-records PATH` (host path of the extra
+records file), `--binary PATH`, `--no-systemd`.
 
 What the installer does:
 
@@ -145,6 +146,24 @@ drops comments and trailing commas; the page says so. A syntax error in the
 file editor blocks the structured tabs until it is fixed, and a failed save
 shows headscale's message above the tabs.
 
+### DNS
+
+Reads headscale's `dns` section from the config file (`HP_HEADSCALE_CONFIG`, or
+`/etc/headscale/config.yaml` when unset) and shows it read-only: MagicDNS, base
+domain, override local DNS, global and split nameservers, search domains. The
+panel never writes `config.yaml`.
+
+Extra records live in the JSON file named by `dns.extra_records_path` (override
+with `HP_DNS_RECORDS_PATH` when headscale runs in a container on the same host).
+Headscale watches that file, so a save applies without restarting headscale.
+The page lists the records and adds/edits/deletes A and AAAA entries when the
+file exists and is writable by the service user; otherwise it shows the reason
+and a read-only table, plus the inline `dns.extra_records` from the config.
+Names must be DNS labels, values must match the family, duplicate name+type
+pairs are rejected. The installer prints the `chgrp`/`chmod 0660` command when
+the records file is not writable by `headscale-panel`, and `--dns-records PATH`
+sets the host path explicitly.
+
 ### Auth keys
 
 Lists pre-auth keys with the masked key value headscale returns. The row menu
@@ -154,8 +173,12 @@ button and is never written to the journal.
 
 ### Settings
 
-Admin password change, admin user name, panel version, headscale version, and
-the connection state (`Local headscale CLI` or the CLI error).
+Admin username change (confirmed with the current password), admin password
+change, TLS certificate details (subject, issuer, names, expiry with a days-left
+badge, self-signed flag) with a **Reload certificate** button, and the panel
+facts: admin user, hidden path with a copy button, panel and headscale versions,
+and the connection state (`Local headscale CLI` or the CLI error). Changing the
+username or password signs every session out.
 
 ## Configuration
 
@@ -170,7 +193,8 @@ All settings are environment variables read from
 | `HP_PATH` | required | Hidden path prefix: `/` plus 16–128 URL-safe characters, no trailing slash and no nested segments |
 | `HP_STATE_DIR` | `/var/lib/headscale-panel` | Directory for `admin.hash` and `admin.user`, and temporary policy files |
 | `HP_HEADSCALE_BIN` | `headscale` | headscale CLI binary |
-| `HP_HEADSCALE_CONFIG` | empty | Passed as `--config` when set; empty lets headscale search its default paths |
+| `HP_HEADSCALE_CONFIG` | empty | Passed as `--config` when set; empty lets headscale search its default paths. The DNS page reads this file, or `/etc/headscale/config.yaml` when it exists |
+| `HP_DNS_RECORDS_PATH` | empty | Host path of headscale's `dns.extra_records_path` file when it differs from the path in the config (for example, headscale in a container) |
 | `HP_HEADSCALE_TIMEOUT` | `15s` | Per-command timeout |
 
 The process refuses to start when `HP_PATH` is missing or weak, when TLS files
@@ -239,7 +263,11 @@ matching the `hp_csrf` cookie. Errors are `{"error": "..."}`.
 | `POST /keys/:id/expire`, `DELETE /keys/:id` | expire or delete a key |
 | `GET /policy` | `{"available": bool, "text": HuJSON, "error"?: "..."}` |
 | `PUT /policy` | `{"text": HuJSON}` runs check then set |
+| `GET /dns` | DNS settings, inline records, records file path, records, `editable`, error fields |
+| `PUT /dns/records` | `{"records": [{"name", "type", "value"}]}` rewrites the records file |
 | `POST /settings/password` | `{"current": "...", "new": "..."}` |
+| `POST /settings/username` | `{"current_password": "...", "name": "..."}` |
+| `POST /settings/tls/reload` | reloads the configured certificate and key |
 
 Request values are validated (identifiers, names, tags, CIDR routes, RFC3339
 timestamps, durations) before any headscale command runs, and no value reaches
@@ -271,12 +299,15 @@ cover: empty 404 outside the hidden path, setup token and login flow, cookie
 scope and flags, session expiry, password-change invalidation, CSRF refusal,
 validation rejection (including display name, email and user rename), argv
 construction, `users create`/`users rename` flags, policy check-before-set, an
-empty database policy reported as `acl policy not found`, error extraction and
-timeouts. A local end-to-end run against a real headscale v0.29.7 container
-(dedicated user, socket 0770, config 0640, `policy.mode: database`) covered
-setup, login, users with display name/email and rename, structured ACL edits
-(add rule, appended port, add group, format, preview diff, save), with TLS via
-a self-signed certificate and headless Chrome for the pages.
+empty database policy reported as `acl policy not found`, DNS status/save
+validation/read-only handling, username change, TLS reload and meta fields,
+error extraction and timeouts. A local end-to-end run against a real headscale
+v0.29.7 container (dedicated user, socket 0770, config 0640, `policy.mode:
+database`, shared extra-records file) covered setup, login, users with display
+name/email and rename, structured ACL edits (add rule, appended port, add
+group, format, preview diff, save), DNS settings display and record add/validation
+with the shared file updated inside the container, certificate reload showing a
+new subject, and admin username change; headless Chrome reviewed the pages.
 
 ## Implementation notes
 
@@ -293,6 +324,13 @@ a self-signed certificate and headless Chrome for the pages.
   the preview uses an LCS line diff. Headscale validates every save.
 - Users create appends `--display-name`/`--email` only when non-empty; rename
   uses `users rename -i <id> --new-name <name>`.
+- `internal/dnsconf` parses headscale's YAML config with `yaml.v3`, reads the
+  extra records JSON file, and writes it in place (preserving its mode) so
+  headscale's file watcher picks the change up. No record types beyond A and
+  AAAA are accepted, matching headscale's config example.
+- `meta` carries the hidden path and parsed TLS leaf details; the reload
+  endpoint runs the same `load` as `SIGHUP` and keeps the old certificate on a
+  bad pair.
 - The front end is plain ES modules and hand-written CSS embedded with
   `go:embed`; there is no build step. Assets are content-hashed in their URLs
   and served immutable. The page dictionary is merged from

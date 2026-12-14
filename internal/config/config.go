@@ -35,6 +35,7 @@ type Config struct {
 	StateDir         string
 	HeadscaleBin     string
 	HeadscaleConfig  string
+	DNSRecordsPath   string
 	HeadscaleTimeout time.Duration
 }
 
@@ -61,6 +62,7 @@ func FromLookup(lookup func(string) (string, bool)) (Config, error) {
 		StateDir:         get("HP_STATE_DIR", DefaultStateDir),
 		HeadscaleBin:     get("HP_HEADSCALE_BIN", DefaultHeadscale),
 		HeadscaleConfig:  get("HP_HEADSCALE_CONFIG", ""),
+		DNSRecordsPath:   get("HP_DNS_RECORDS_PATH", ""),
 		HeadscaleTimeout: DefaultTimeout,
 	}
 

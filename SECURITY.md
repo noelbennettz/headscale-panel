@@ -71,9 +71,11 @@ bind it to the tailnet interface when that matters.
   uses `policy.mode: database`. In file mode the page is read-only and shows
   the server's error. Structured edits regenerate the text and drop comments
   and trailing commas; the file editor preserves what is typed.
-- **No DNS or headscale settings pages.** Editing `config.yaml` or DNS records
-  is outside the CLI permission model; the panel does not read or write those
-  files.
+- **DNS settings are read-only; extra records are file-based.** The panel reads
+  headscale's `config.yaml` (and shows the DNS section) but never writes it.
+  Extra A/AAAA records can only be changed through the file named by
+  `dns.extra_records_path`, only when the service user can write that file, and
+  only for A/AAAA entries. Headscale applies the change by watching the file.
 - **No SSO, multi-user roles, browser SSH or machine agent.** There is one
   admin account.
 - **Self-signed certificate by default.** When the installer generates one,

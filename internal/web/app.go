@@ -9,12 +9,13 @@ import (
 
 	"headscale-panel/internal/auth"
 	"headscale-panel/internal/config"
+	"headscale-panel/internal/dnsconf"
 	"headscale-panel/internal/hsc"
 )
 
 // New builds the Fiber application. base is the hidden prefix, nonce is the
 // per-process CSP nonce for the panel document.
-func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string) (*fiber.App, *auth.Auth, error) {
+func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tlsControl *TLSControl) (*fiber.App, *auth.Auth, error) {
 	panel, err := NewPanel(cfg.Path, nonce)
 	if err != nil {
 		return nil, nil, err
@@ -35,7 +36,13 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string) (*f
 		},
 	})
 
-	h := &handlers{cfg: cfg, state: state, hs: hs}
+	h := &handlers{
+		cfg:   cfg,
+		state: state,
+		hs:    hs,
+		dns:   dnsconf.New(cfg.HeadscaleConfig, cfg.DNSRecordsPath),
+		tls:   tlsControl,
+	}
 
 	// Nothing outside the hidden prefix exists. This runs before every other
 	// middleware and route, including favicon and error paths.
@@ -84,7 +91,11 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string) (*f
 	api.Delete("/keys/:id", h.keyDelete)
 	api.Get("/policy", h.policyGet)
 	api.Put("/policy", h.policySet)
+	api.Get("/dns", h.dnsStatus)
+	api.Put("/dns/records", h.dnsSaveRecords)
 	api.Post("/settings/password", h.changePassword)
+	api.Post("/settings/username", h.changeUsername)
+	api.Post("/settings/tls/reload", h.tlsReload)
 
 	app.Get(cfg.Path+"/static/:name", guard.Allowed, panel.Static)
 	app.Get(cfg.Path, guard.Allowed, panel.Page)

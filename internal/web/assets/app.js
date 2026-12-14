@@ -8,6 +8,7 @@ import { renderOverview } from "./view-overview.js";
 import { renderMachines } from "./view-machines.js";
 import { renderUsers } from "./view-users.js";
 import { renderACL } from "./view-acl.js";
+import { renderDNS } from "./view-dns.js";
 import { renderKeys } from "./view-keys.js";
 import { renderSettings } from "./view-settings.js";
 
@@ -40,6 +41,7 @@ const titles = {
 	machines: "Machines",
 	users: "Users",
 	acl: "Access control",
+	dns: "DNS",
 	keys: "Auth keys",
 	settings: "Settings",
 	missing: "Not found",
@@ -50,6 +52,7 @@ const builders = {
 	machines: renderMachines,
 	users: renderUsers,
 	acl: renderACL,
+	dns: renderDNS,
 	keys: renderKeys,
 	settings: renderSettings,
 };

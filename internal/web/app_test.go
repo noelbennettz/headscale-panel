@@ -42,9 +42,12 @@ esac
 `
 
 type harness struct {
-	app   *fiber.App
-	state *auth.State
-	log   string
+	app     *fiber.App
+	state   *auth.State
+	log     string
+	cfgPath string
+	recPath string
+	reloads *int
 }
 
 func newHarness(t *testing.T) *harness {
@@ -60,6 +63,27 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	recPath := filepath.Join(dir, "extra-records.json")
+	if err := os.WriteFile(recPath, []byte(`[{"name":"grafana.example.com","type":"A","value":"100.64.0.3"}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfgPath := filepath.Join(dir, "headscale.yaml")
+	configYAML := `dns:
+  magic_dns: true
+  base_domain: example.com
+  override_local_dns: true
+  nameservers:
+    global:
+      - 1.1.1.1
+    split:
+      corp.example.com:
+        - 10.0.0.53
+  search_domains:
+    - corp.example.com
+  extra_records_path: ` + recPath + "\n"
+	if err := os.WriteFile(cfgPath, []byte(configYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	cfg := config.Config{
 		Listen:           "127.0.0.1:0",
 		TLSCertPath:      "cert",
@@ -67,14 +91,25 @@ func newHarness(t *testing.T) *harness {
 		Path:             testBase,
 		StateDir:         filepath.Join(dir, "state"),
 		HeadscaleBin:     bin,
+		HeadscaleConfig:  cfgPath,
 		HeadscaleTimeout: 5 * time.Second,
 	}
-	hs := hsc.New(bin, "", 5*time.Second, cfg.StateDir)
-	app, _, err := New(cfg, state, hs, "testnonce")
+	reloads := 0
+	tlsControl := &TLSControl{
+		Info: func() (TLSInfo, error) {
+			return TLSInfo{Subject: "CN=test", Issuer: "CN=test", Names: []string{"test"}, DaysLeft: 42, SelfSigned: true}, nil
+		},
+		Reload: func() error {
+			reloads++
+			return nil
+		},
+	}
+	hs := hsc.New(bin, cfg.HeadscaleConfig, 5*time.Second, cfg.StateDir)
+	app, _, err := New(cfg, state, hs, "testnonce", tlsControl)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &harness{app: app, state: state, log: log}
+	return &harness{app: app, state: state, log: log, cfgPath: cfgPath, recPath: recPath, reloads: &reloads}
 }
 
 func (h *harness) do(req *http.Request) *http.Response {

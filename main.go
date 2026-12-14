@@ -71,15 +71,23 @@ func run() error {
 	}
 	nonce := base64.RawURLEncoding.EncodeToString(nonceBytes)
 
-	hs := hsc.New(cfg.HeadscaleBin, cfg.HeadscaleConfig, cfg.HeadscaleTimeout, cfg.StateDir)
-	app, guard, err := web.New(cfg, state, hs, nonce)
-	if err != nil {
-		return err
-	}
-
 	certs := &certStore{}
 	if err := certs.load(cfg.TLSCertPath, cfg.TLSKeyPath); err != nil {
 		return fmt.Errorf("load TLS certificate: %w", err)
+	}
+	tlsControl := &web.TLSControl{
+		Info: func() (web.TLSInfo, error) {
+			return web.TLSInfoFromCertificate(certs.current.Load())
+		},
+		Reload: func() error {
+			return certs.load(cfg.TLSCertPath, cfg.TLSKeyPath)
+		},
+	}
+
+	hs := hsc.New(cfg.HeadscaleBin, cfg.HeadscaleConfig, cfg.HeadscaleTimeout, cfg.StateDir)
+	app, guard, err := web.New(cfg, state, hs, nonce, tlsControl)
+	if err != nil {
+		return err
 	}
 
 	listener, err := net.Listen("tcp", cfg.Listen)

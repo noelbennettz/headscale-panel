@@ -1,0 +1,150 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"os"
+	"strings"
+	"testing"
+
+	"headscale-panel/internal/auth"
+)
+
+func TestDNSStatusAndSave(t *testing.T) {
+	h := newHarness(t)
+	session, csrf := h.setupAndLogin(t)
+	cookies := authCookies(session, csrf)
+
+	req := jsonRequest(http.MethodGet, testBase+"/api/dns", "", cookies...)
+	resp := h.do(req)
+	body := bodyText(t, resp)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("dns status = %d %s", resp.StatusCode, body)
+	}
+	var status struct {
+		Available        bool   `json:"available"`
+		Editable         bool   `json:"editable"`
+		ExtraRecordsPath string `json:"extra_records_path"`
+		Settings         struct {
+			MagicDNS    bool                `json:"magic_dns"`
+			BaseDomain  string              `json:"base_domain"`
+			Nameservers []string            `json:"nameservers"`
+			SplitDNS    map[string][]string `json:"split_dns"`
+		} `json:"settings"`
+		Records []struct {
+			Name string `json:"name"`
+		} `json:"records"`
+	}
+	if err := json.Unmarshal([]byte(body), &status); err != nil {
+		t.Fatal(err)
+	}
+	if !status.Available || !status.Editable || status.Settings.BaseDomain != "example.com" || !status.Settings.MagicDNS {
+		t.Fatalf("unexpected dns status: %s", body)
+	}
+	if status.ExtraRecordsPath != h.recPath || len(status.Records) != 1 || status.Records[0].Name != "grafana.example.com" {
+		t.Fatalf("unexpected records/path: %s", body)
+	}
+
+	put := func(records string) *http.Response {
+		req := jsonRequest(http.MethodPut, testBase+"/api/dns/records", `{"records":`+records+`}`, cookies...)
+		req.Header.Set("X-CSRF-Token", csrf)
+		return h.do(req)
+	}
+
+	resp = put(`[{"name":"b.example.com","type":"A","value":"100.64.0.4"},{"name":"a.example.com","type":"AAAA","value":"fd7a:115c:a1e0::9"}]`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("save dns = %d %s", resp.StatusCode, bodyText(t, resp))
+	}
+	resp.Body.Close()
+	raw, err := os.ReadFile(h.recPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var written []map[string]string
+	if err := json.Unmarshal(raw, &written); err != nil {
+		t.Fatal(err)
+	}
+	if len(written) != 2 || written[0]["name"] != "a.example.com" || written[0]["type"] != "AAAA" || written[1]["name"] != "b.example.com" {
+		t.Fatalf("written records = %v", written)
+	}
+
+	for _, bad := range []string{
+		`[{"name":"x.example.com","type":"CNAME","value":"example.com"}]`,
+		`[{"name":"x.example.com","type":"A","value":"fd7a::1"}]`,
+		`[{"name":"x.example.com","type":"A","value":"100.64.0.1"},{"name":"X.example.com","type":"A","value":"100.64.0.2"}]`,
+	} {
+		resp = put(bad)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("bad records %s = %d, want 400", bad, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+
+	if err := os.Chmod(h.recPath, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	req = jsonRequest(http.MethodGet, testBase+"/api/dns", "", cookies...)
+	resp = h.do(req)
+	body = bodyText(t, resp)
+	if !strings.Contains(body, `"editable":false`) || !strings.Contains(body, "not writable") {
+		t.Fatalf("locked dns status = %s", body)
+	}
+	resp = put(`[]`)
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("save on locked file = %d, want 403", resp.StatusCode)
+	}
+	resp.Body.Close()
+}
+
+func TestUsernameChangeAndTLSReload(t *testing.T) {
+	h := newHarness(t)
+	session, csrf := h.setupAndLogin(t)
+	cookies := authCookies(session, csrf)
+
+	req := jsonRequest(http.MethodGet, testBase+"/api/meta", "", cookies...)
+	resp := h.do(req)
+	body := bodyText(t, resp)
+	for _, want := range []string{`"hidden_path":"` + testBase + `"`, `"tls":{"subject":"CN=test"`, `"days_left":42`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("meta missing %s: %s", want, body)
+		}
+	}
+
+	req = jsonRequest(http.MethodPost, testBase+"/api/settings/tls/reload", `{}`, cookies...)
+	req.Header.Set("X-CSRF-Token", csrf)
+	resp = h.do(req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("tls reload = %d %s", resp.StatusCode, bodyText(t, resp))
+	}
+	resp.Body.Close()
+	if *h.reloads != 1 {
+		t.Fatalf("reloads = %d", *h.reloads)
+	}
+
+	req = jsonRequest(http.MethodPost, testBase+"/api/settings/username",
+		`{"current_password":"wrong","name":"boss"}`, cookies...)
+	req.Header.Set("X-CSRF-Token", csrf)
+	resp = h.do(req)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("username with wrong password = %d", resp.StatusCode)
+	}
+	resp.Body.Close()
+
+	req = jsonRequest(http.MethodPost, testBase+"/api/settings/username",
+		`{"current_password":"long-enough-password","name":"boss"}`, cookies...)
+	req.Header.Set("X-CSRF-Token", csrf)
+	resp = h.do(req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("username change = %d %s", resp.StatusCode, bodyText(t, resp))
+	}
+	resp.Body.Close()
+	if h.state.AdminUser() != "boss" {
+		t.Fatalf("admin user = %q", h.state.AdminUser())
+	}
+	req = jsonRequest(http.MethodGet, testBase+"/api/meta", "", auth.CookieSession+"="+session)
+	resp = h.do(req)
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("old session after username change = %d, want 401", resp.StatusCode)
+	}
+	resp.Body.Close()
+}

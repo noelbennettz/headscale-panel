@@ -7,6 +7,7 @@ import (
 
 	"headscale-panel/internal/auth"
 	"headscale-panel/internal/config"
+	"headscale-panel/internal/dnsconf"
 	"headscale-panel/internal/hsc"
 	"headscale-panel/internal/version"
 )
@@ -15,6 +16,8 @@ type handlers struct {
 	cfg   config.Config
 	state *auth.State
 	hs    *hsc.Client
+	dns   *dnsconf.Manager
+	tls   *TLSControl
 }
 
 func (h *handlers) meta(c fiber.Ctx) error {
@@ -22,12 +25,21 @@ func (h *handlers) meta(c fiber.Ctx) error {
 		"panel_version":     version.Version,
 		"admin_user":        h.state.AdminUser(),
 		"headscale_version": "",
+		"hidden_path":       h.cfg.Path,
 	}
 	hsVersion, err := h.hs.Version(context.Background())
 	if err != nil {
 		result["headscale_error"] = err.Error()
 	} else {
 		result["headscale_version"] = hsVersion
+	}
+	if h.tls != nil && h.tls.Info != nil {
+		info, infoErr := h.tls.Info()
+		if infoErr != nil {
+			result["tls_error"] = infoErr.Error()
+		} else {
+			result["tls"] = info
+		}
 	}
 	return c.JSON(result)
 }

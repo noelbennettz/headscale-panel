@@ -19,6 +19,7 @@ usage: ./install.sh [options]
   --listen ADDR             TLS listen address (default: :8443)
   --headscale-bin PATH      headscale binary (default: headscale)
   --headscale-config PATH   headscale config (default: /etc/headscale/config.yaml)
+  --dns-records PATH        host path of headscale's dns.extra_records_path file
   --tls-cert PATH           TLS certificate; use with --tls-key
   --tls-key PATH            TLS private key
   --hostname NAME           hostname for a generated certificate and the printed URL
@@ -38,6 +39,7 @@ prefix=
 listen=
 headscale_bin=headscale
 headscale_config=/etc/headscale/config.yaml
+dns_records=
 tls_cert=
 tls_key=
 hostname=$(hostname -f 2>/dev/null || hostname 2>/dev/null || echo localhost)
@@ -59,6 +61,11 @@ while (($#)); do
 	--headscale-config)
 		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--headscale-config needs a path"
 		headscale_config=$2
+		shift
+		;;
+	--dns-records)
+		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--dns-records needs a path"
+		dns_records=$2
 		shift
 		;;
 	--tls-cert)
@@ -135,6 +142,8 @@ read_env() {
 }
 existing_path=$(read_env HP_PATH)
 existing_listen=$(read_env HP_LISTEN)
+existing_dns_records=$(read_env HP_DNS_RECORDS_PATH)
+[[ -n $dns_records ]] || dns_records=$existing_dns_records
 [[ -n $listen ]] || listen=$existing_listen
 [[ -n $listen ]] || listen=:8443
 secret_path=$existing_path
@@ -225,6 +234,13 @@ if [[ -z $prefix ]]; then
 		printf '  2. Restart headscale after changing its configuration.\n' >&2
 		exit 1
 	fi
+
+	records_path=${dns_records:-$(awk -F'[:][[:space:]]*' '/^[[:space:]]*extra_records_path:/{gsub(/["\047]/,"",$2); sub(/[[:space:]]*#.*/,"",$2); print $2; exit}' "$headscale_config")}
+	if [[ -n $records_path ]] && ! runuser -u "$service_user" -- test -w "$records_path"; then
+		printf 'note: %s is not writable by %s; the DNS page will show records read-only.\n' "$records_path" "$service_user" >&2
+		printf '      to edit records from the panel run:\n' >&2
+		printf '        sudo chgrp %s %s && sudo chmod 0660 %s\n' "$service_user" "$records_path" "$records_path" >&2
+	fi
 fi
 
 # ── environment file ─────────────────────────────────────────────────────────
@@ -242,6 +258,7 @@ HP_PATH=$secret_path
 HP_STATE_DIR=$state_dir
 HP_HEADSCALE_BIN=$headscale_bin
 HP_HEADSCALE_CONFIG=$cfg_value
+HP_DNS_RECORDS_PATH=$dns_records
 HP_HEADSCALE_TIMEOUT=15s
 EOF
 )
