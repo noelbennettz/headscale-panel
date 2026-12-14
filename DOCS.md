@@ -28,9 +28,12 @@ socket with separate argv entries. No shell is involved, no Node runtime, no
 container, no database and no state beyond two small files in the state
 directory.
 
-The look comes from `amneziawg-ui`: neutral dark and light themes, fixed
-sidebar, cards and tables. The page set follows headplane: Overview, Machines,
-Users, Access control, Auth keys and Settings.
+The look follows Material 3 (Android 14 / Material You): tonal surface
+containers in dark and light themes, a lavender primary, a Navigation Drawer
+with a pill-shaped active item, pill buttons and chips, filled fields, 20px
+cards and 28px dialogs. It is applied as a layer over the neutral stylesheet
+that came from `amneziawg-ui`. The page set follows headplane: Overview,
+Machines, Users, Access control, DNS, Auth keys and Settings.
 
 ## Install and update
 
@@ -106,11 +109,14 @@ expire within seven days.
 ### Machines
 
 Table of every node with name, user, addresses, online state, last seen, expiry
-and tags. Filter box, sortable columns, a detail dialog on row click, and a row
-menu with: Details, Rename, Log out now, Set expiry, Disable expiry, Edit tags,
-Approved routes, Delete. Confirmation dialogs cover log out and delete. Approved
-routes are edited as checkboxes over the machine's available and already
-approved routes.
+and tags. **Add machine** opens a dialog that takes the login URL printed by
+`tailscale up` (or the bare `hskey-authreq-…` key) and an owner user, then runs
+`headscale auth register`; the URL's `/register/<key>` segment is extracted
+before the CLI call. Filter box, sortable columns, a detail dialog on row click,
+and a row menu with: Details, Rename, Log out now, Set expiry, Disable expiry,
+Edit tags, Approved routes, Delete. Confirmation dialogs cover log out and
+delete. Approved routes are edited as checkboxes over the machine's available
+and already approved routes.
 
 ### Users
 
@@ -249,6 +255,7 @@ matching the `hp_csrf` cookie. Errors are `{"error": "..."}`.
 | --- | --- |
 | `GET /meta` | panel version, admin user, headscale version or error |
 | `GET /nodes` | `{"nodes": [...]}` with epoch-second timestamps and display name |
+| `POST /nodes/register` | `{"key": "login URL or hskey-authreq key", "user": "..."}` |
 | `POST /nodes/:id/rename` | `{"name": "..."}` |
 | `POST /nodes/:id/expire` | `{"mode": "now" \| "disable"}` or `{"mode": "at", "at": RFC3339}` |
 | `POST /nodes/:id/tags` | `{"tags": ["tag:..."]}` (at least one) |
@@ -300,14 +307,17 @@ scope and flags, session expiry, password-change invalidation, CSRF refusal,
 validation rejection (including display name, email and user rename), argv
 construction, `users create`/`users rename` flags, policy check-before-set, an
 empty database policy reported as `acl policy not found`, DNS status/save
-validation/read-only handling, username change, TLS reload and meta fields,
-error extraction and timeouts. A local end-to-end run against a real headscale
-v0.29.7 container (dedicated user, socket 0770, config 0640, `policy.mode:
-database`, shared extra-records file) covered setup, login, users with display
-name/email and rename, structured ACL edits (add rule, appended port, add
-group, format, preview diff, save), DNS settings display and record add/validation
-with the shared file updated inside the container, certificate reload showing a
-new subject, and admin username change; headless Chrome reviewed the pages.
+validation/read-only handling, machine registration URL/key normalisation and
+argv, username change, TLS reload and meta fields, error extraction and
+timeouts. A local end-to-end run against a real headscale v0.29.7 container
+(dedicated user, socket 0770, config 0640, `policy.mode: database`, shared
+extra-records file) covered setup, login, users with display name/email and
+rename, structured ACL edits (add rule, appended port, add group, format,
+preview diff, save), DNS settings display and record add/validation with the
+shared file updated inside the container, certificate reload showing a new
+subject, admin username change, and registering a real `tailscale up` login URL
+from the Machines dialog (node joined with "Success."); headless Chrome reviewed
+the pages in dark, light and mobile layouts.
 
 ## Implementation notes
 
@@ -323,7 +333,12 @@ new subject, and admin username change; headless Chrome reviewed the pages.
   block comments and trailing commas, structured edits write two-space JSON, and
   the preview uses an LCS line diff. Headscale validates every save.
 - Users create appends `--display-name`/`--email` only when non-empty; rename
-  uses `users rename -i <id> --new-name <name>`.
+  uses `users rename -i <id> --new-name <name>`. Machine registration extracts
+  the auth id from a `/register/<id>` URL (or accepts a bare key) and runs
+  `headscale auth register --user <user> --auth-id <id>`.
+- The Material 3 layer lives at the end of `internal/web/assets/app.css` as a
+  token and component override over the older stylesheet, so the M3 values
+  (surface containers, shape, pill controls) are edited in one place.
 - `internal/dnsconf` parses headscale's YAML config with `yaml.v3`, reads the
   extra records JSON file, and writes it in place (preserving its mode) so
   headscale's file watcher picks the change up. No record types beyond A and

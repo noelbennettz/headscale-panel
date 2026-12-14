@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -139,6 +140,36 @@ func validateDuration(value string) (string, error) {
 		return "", errors.New("expiration must be a duration such as 30m, 24h or 7d")
 	}
 	return value, nil
+}
+
+// normalizeRegistrationKey accepts the login URL tailscale prints
+// (.../register/<id>) or the bare request key.
+func normalizeRegistrationKey(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", errors.New("paste the registration URL or key from tailscale up")
+	}
+	if strings.Contains(raw, "://") {
+		parsed, err := url.Parse(raw)
+		if err != nil {
+			return "", errors.New("invalid registration URL")
+		}
+		if strings.HasSuffix(parsed.Path, "/") {
+			return "", errors.New("the URL does not contain a registration key")
+		}
+		path := strings.Trim(parsed.Path, "/")
+		if i := strings.LastIndex(path, "/"); i >= 0 {
+			path = path[i+1:]
+		}
+		if path == "" || path == "register" {
+			return "", errors.New("the URL does not contain a registration key")
+		}
+		raw = path
+	}
+	if len(raw) > 256 || strings.ContainsAny(raw, " \t\r\n") {
+		return "", errors.New("invalid registration key")
+	}
+	return raw, nil
 }
 
 func parseExpiryTime(value string) (time.Time, error) {

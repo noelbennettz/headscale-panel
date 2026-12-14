@@ -5,7 +5,7 @@ import { el, button, dialog, snack } from "./dom.js";
 import { t } from "./i18n.js";
 import { api } from "./api.js";
 import { epoch, relative } from "./format.js";
-import { field, textInput, chips } from "./ui.js";
+import { field, textInput, select, chips } from "./ui.js";
 
 async function run(app, action, close, done = t("Saved.")) {
 	try {
@@ -45,6 +45,51 @@ export function nodeDetailsDialog(app, node) {
 		title: t("Machine {{.Name}}", { Name: node.name }),
 		body: table,
 		actions: [button(t("Close"), { role: "tonal", onClick: () => handle.close() })],
+	});
+}
+
+export function nodeRegisterDialog(app) {
+	const users = app.state.users || [];
+	let handle;
+	if (users.length === 0) {
+		handle = dialog({
+			title: t("Add machine"),
+			body: el("p", { class: "muted", text: t("Create a user first; every machine belongs to a user.") }),
+			actions: [button(t("Close"), { role: "tonal", onClick: () => handle.close() })],
+		});
+		return;
+	}
+	const keyInput = textInput({ placeholder: "https://headscale.example.com/register/..." });
+	const userSelect = select(users.map((user) => ({ value: user.name, label: user.name })), users[0].name);
+	const error = el("span", { class: "hint error" });
+	error.hidden = true;
+	handle = dialog({
+		title: t("Add machine"),
+		body: el("div", { class: "stack" },
+			field(t("Registration key or URL"), keyInput, t("Paste the login URL tailscale up prints, or the full hskey-authreq key.")),
+			field(t("Owner"), userSelect),
+			error,
+		),
+		actions: [
+			button(t("Cancel"), { role: "tonal", onClick: () => handle.close() }),
+			button(t("Register"), {
+				role: "filled",
+				onClick: async () => {
+					try {
+						await api("/nodes/register", {
+							method: "POST",
+							body: { key: keyInput.value, user: userSelect.value },
+						});
+						handle.close();
+						snack(t("Machine registered."));
+						await app.refresh();
+					} catch (err) {
+						error.hidden = false;
+						error.textContent = err.message;
+					}
+				},
+			}),
+		],
 	});
 }
 

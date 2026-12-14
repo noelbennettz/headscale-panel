@@ -49,9 +49,11 @@ bind it to the tailnet interface when that matters.
 
 ## Secrets and logs
 
-- **Pre-auth keys.** `headscale preauthkeys list` returns masked keys. A newly
-  created key is shown once in a dialog and returned once by the API; the panel
-  does not log request or response bodies.
+- **Pre-auth keys and registration keys.** `headscale preauthkeys list` returns
+  masked keys. A newly created key is shown once in a dialog and returned once
+  by the API. A registration URL/key pasted into **Add machine** is forwarded as
+  an argv entry to `headscale auth register` and is not logged; the panel does
+  not log request or response bodies.
 - **headscale config access.** The CLI needs to read headscale's `config.yaml`
   (it contains paths and possibly OIDC secrets). The installer adds the service
   user to the group owning that file; it does not copy or store the file.

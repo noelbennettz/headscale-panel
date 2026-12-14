@@ -1,12 +1,12 @@
 // The Machines page: every node headscale knows, with a filter box, sortable
 // columns, a detail dialog on row click and the full action menu per row.
-import { el } from "./dom.js";
+import { el, button } from "./dom.js";
 import { t } from "./i18n.js";
 import { createTable, badge } from "./tables.js";
 import { pageHead, chips } from "./ui.js";
 import { epoch, isExpired, expiresSoon, relative } from "./format.js";
 import { nodeMenu } from "./node-actions.js";
-import { nodeDetailsDialog } from "./node-dialogs.js";
+import { nodeDetailsDialog, nodeRegisterDialog } from "./node-dialogs.js";
 
 function expiryCell(node) {
 	if (!node.expiry) {
@@ -54,7 +54,9 @@ export function renderMachines(app) {
 	});
 
 	return el("div", { class: "stack" },
-		pageHead(t("Machines"), t("Every machine registered with headscale.")),
+		pageHead(t("Machines"), t("Every machine registered with headscale."), [
+			button(t("Add machine"), { role: "filled", iconName: "add", onClick: () => nodeRegisterDialog(app) }),
+		]),
 		table.el,
 	);
 }

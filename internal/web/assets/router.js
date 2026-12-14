@@ -49,6 +49,7 @@ export function renderNav(container, current, counts = {}) {
 		const link = el("a", {
 			class: `nav-item${item.view === current ? " active" : ""}`,
 			href: href(item.view),
+			"aria-current": item.view === current ? "page" : null,
 		});
 		link.append(icon(item.icon), el("span", { text: t(item.label) }));
 		if (counts[item.view] != null && counts[item.view] !== 0) {
@@ -92,7 +93,7 @@ export function wireTheme() {
 			localStorage.setItem("theme", next);
 		} catch {}
 		const meta = document.querySelector('meta[name="theme-color"]');
-		if (meta) meta.content = next === "dark" ? "#09090b" : "#fafafa";
+		if (meta) meta.content = next === "dark" ? "#141218" : "#fef7ff";
 	});
 }
 

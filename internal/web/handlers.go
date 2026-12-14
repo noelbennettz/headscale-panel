@@ -56,6 +56,28 @@ func (h *handlers) nodes(c fiber.Ctx) error {
 	return c.JSON(fiber.Map{"nodes": views})
 }
 
+func (h *handlers) nodeRegister(c fiber.Ctx) error {
+	var body struct {
+		Key  string `json:"key"`
+		User string `json:"user"`
+	}
+	if err := c.Bind().Body(&body); err != nil {
+		return fail(c, fiber.StatusBadRequest, "invalid request body")
+	}
+	key, err := normalizeRegistrationKey(body.Key)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	user, err := validateUserName(body.User)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	if err := h.hs.RegisterNode(context.Background(), key, user); err != nil {
+		return fail(c, fiber.StatusBadGateway, err.Error())
+	}
+	return c.JSON(fiber.Map{"ok": true})
+}
+
 func (h *handlers) nodeRename(c fiber.Ctx) error {
 	id, err := idParam(c)
 	if err != nil {

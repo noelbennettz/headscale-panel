@@ -13,10 +13,12 @@ hidden path prefix.
 The panel runs as an unprivileged service user and calls the local `headscale`
 CLI over its Unix socket. It keeps no database: the only state is the admin
 password's argon2id hash and the login name, both in a root-only state
-directory. Its layout follows headplane (Overview, Machines, Users, Access
-control with structured rules/groups editing and a diff preview, DNS settings
-and extra records, Auth keys, Settings); its look and file layout follow
-`amneziawg-ui`.
+directory. Its layout follows headplane (Overview, Machines with dialog-based
+registration, Users, Access control with structured rules/groups editing and a
+diff preview, DNS settings and extra records, Auth keys, Settings). The look
+follows Material 3 (Android 14): tonal surface containers, a lavender primary,
+pill buttons, filled fields, 20px cards and 28px dialogs, in dark and light
+themes, applied as a layer over the stylesheet that came from `amneziawg-ui`.
 The interface speaks English, Simplified Chinese and Traditional Chinese.
 
 ## Requirements
@@ -81,6 +83,7 @@ hidden path hides the panel from scanners; it is not authentication.
 
 ## Licence
 
-AGPL-3.0 — see [LICENSE](LICENSE). The panel stylesheet and parts of the embedded
-front end come from `noelbennettz/amneziawg-ui` (AGPL-3.0); the page structure
-follows `tale/headplane` (MIT). `headscale` is BSD-3-Clause and is not bundled.
+AGPL-3.0 — see [LICENSE](LICENSE). The base stylesheet and parts of the embedded
+front end come from `noelbennettz/amneziawg-ui` (AGPL-3.0), with a Material 3
+visual layer on top; the page structure follows `tale/headplane` (MIT).
+`headscale` is BSD-3-Clause and is not bundled.

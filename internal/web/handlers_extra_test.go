@@ -96,6 +96,43 @@ func TestDNSStatusAndSave(t *testing.T) {
 	resp.Body.Close()
 }
 
+func TestRegisterNode(t *testing.T) {
+	h := newHarness(t)
+	session, csrf := h.setupAndLogin(t)
+	cookies := authCookies(session, csrf)
+
+	req := jsonRequest(http.MethodPost, testBase+"/api/nodes/register",
+		`{"key":"https://panel.example.com/register/req-key-123","user":"alice"}`, cookies...)
+	req.Header.Set("X-CSRF-Token", csrf)
+	resp := h.do(req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("register = %d %s", resp.StatusCode, bodyText(t, resp))
+	}
+	resp.Body.Close()
+	raw, err := os.ReadFile(h.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), "auth register --user alice --auth-id req-key-123") {
+		t.Fatalf("register argv missing: %s", raw)
+	}
+
+	for _, bad := range []string{
+		`{"key":"","user":"alice"}`,
+		`{"key":"https://panel.example.com/register/","user":"alice"}`,
+		`{"key":"has space","user":"alice"}`,
+		`{"key":"req-key","user":"-bad"}`,
+	} {
+		req = jsonRequest(http.MethodPost, testBase+"/api/nodes/register", bad, cookies...)
+		req.Header.Set("X-CSRF-Token", csrf)
+		resp = h.do(req)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("register %s = %d, want 400", bad, resp.StatusCode)
+		}
+		resp.Body.Close()
+	}
+}
+
 func TestUsernameChangeAndTLSReload(t *testing.T) {
 	h := newHarness(t)
 	session, csrf := h.setupAndLogin(t)

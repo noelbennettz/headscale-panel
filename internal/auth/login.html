@@ -5,18 +5,38 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>headscale panel</title>
 <style nonce="{{.Nonce}}">
+	/* Material 3 (Android 14) login card: tonal surfaces, filled fields,
+	   pill-shaped filled button, 28px corner radius. Dark is the default;
+	   a light system preference switches the palette. */
 	:root {
 		color-scheme: dark;
-		--background: #09090b;
-		--surface: #131316;
-		--surface-high: #1a1a1e;
-		--border: #26262b;
-		--text: #ededf0;
-		--muted: #a1a1aa;
-		--primary: #4f7cff;
-		--error: #f87171;
-		--radius-xl: 12px;
-		--radius-md: 8px;
+		--background: #141218;
+		--surface: #211f26;
+		--surface-high: #2b2930;
+		--text: #e6e0e9;
+		--muted: #cac4d0;
+		--placeholder: #938f99;
+		--primary: #d0bcff;
+		--on-primary: #381e72;
+		--error: #ffb4ab;
+		--error-container: #5c1a15;
+		--radius-xl: 28px;
+		--radius-md: 12px;
+	}
+	@media (prefers-color-scheme: light) {
+		:root {
+			color-scheme: light;
+			--background: #fef7ff;
+			--surface: #f3edf7;
+			--surface-high: #e8def8;
+			--text: #1d1b20;
+			--muted: #49454f;
+			--placeholder: #79747e;
+			--primary: #6750a4;
+			--on-primary: #ffffff;
+			--error: #b3261e;
+			--error-container: #ffdad6;
+		}
 	}
 	html { background: var(--background); }
 	* { box-sizing: border-box; }
@@ -30,56 +50,73 @@
 		padding: 24px;
 		background: var(--background);
 		color: var(--text);
-		font-family: "Roboto", -apple-system, "Segoe UI", "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+		font-family: "Roboto", "Noto Sans", -apple-system, "Segoe UI", Arial, "Noto Sans SC", "Noto Sans TC", sans-serif;
 		-webkit-font-smoothing: antialiased;
 		overscroll-behavior: none;
 	}
 	.card {
 		width: 100%;
-		max-width: 400px;
+		max-width: 420px;
 		padding: 32px;
 		background: var(--surface);
-		border: 1px solid var(--border);
 		border-radius: var(--radius-xl);
+		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 	}
-	h1 { margin: 0 0 24px; font-size: 22px; font-weight: 500; letter-spacing: -0.2px; }
-	label { display: block; margin: 0 0 6px 2px; font-size: 12px; color: var(--muted); }
+	h1 { margin: 0 0 24px; font-size: 28px; font-weight: 400; letter-spacing: 0; }
+	label { display: block; margin: 0 0 6px 2px; font-size: 12px; font-weight: 500; color: var(--muted); }
 	.field + .field { margin-top: 16px; }
-	input[type="text"], input[type="password"] {
+	input[type="text"],
+	input[type="password"] {
 		width: 100%;
-		padding: 12px 14px;
+		min-height: 48px;
+		padding: 14px 16px;
 		background: var(--surface-high);
-		border: 1px solid var(--border);
+		border: 1px solid transparent;
 		border-radius: var(--radius-md);
 		color: var(--text);
 		font-family: inherit;
-		font-size: 14px;
+		font-size: 15px;
+		outline: 2px solid transparent;
+		outline-offset: -1px;
+		transition: outline-color 0.15s ease, border-color 0.15s ease;
 	}
-	input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+	input::placeholder { color: var(--placeholder); }
+	input[type="text"]:hover,
+	input[type="password"]:hover { border-color: var(--muted); }
+	input[type="text"]:focus,
+	input[type="password"]:focus { outline-color: var(--primary); border-color: transparent; }
 	button {
 		width: 100%;
+		height: 48px;
 		margin-top: 24px;
-		padding: 12px 24px;
+		padding: 0 24px;
 		background: var(--primary);
 		border: 0;
-		border-radius: var(--radius-md);
-		color: #fff;
+		border-radius: 999px;
+		color: var(--on-primary);
 		font-family: inherit;
-		font-size: 14px;
+		font-size: 15px;
 		font-weight: 500;
+		letter-spacing: 0.01em;
 		cursor: pointer;
+		transition: filter 0.15s ease;
 	}
 	button:hover { filter: brightness(1.06); }
+	button:active { filter: brightness(0.94); }
 	button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 	.error {
 		margin: 0 0 16px;
-		padding: 10px 14px;
-		background: rgba(248, 113, 113, 0.12);
+		padding: 12px 16px;
+		background: var(--error-container);
 		border-radius: var(--radius-md);
 		color: var(--error);
 		font-size: 13px;
+		line-height: 1.45;
 	}
-	.intro { margin: -12px 0 24px; font-size: 13px; line-height: 1.5; color: var(--muted); }
+	.intro { margin: -12px 0 24px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+	.source { margin: 20px 0 0; text-align: center; font-size: 12px; color: var(--muted); }
+	.source a { color: var(--primary); text-decoration: none; }
+	.source a:hover { text-decoration: underline; }
 	@media (max-width: 420px) { .card { padding: 24px; } }
 </style>
 </head>

@@ -87,6 +87,13 @@ func (c *Client) NodeApproveRoutes(ctx context.Context, id uint64, routes []stri
 	return err
 }
 
+// RegisterNode registers a pending interactive login request for a user. The
+// authID is the key from the tailscale login URL (headscale auth register).
+func (c *Client) RegisterNode(ctx context.Context, authID, user string) error {
+	_, err := c.run(ctx, "auth", "register", "--user", user, "--auth-id", authID)
+	return err
+}
+
 // UserCreate creates a headscale user with optional display name and email.
 func (c *Client) UserCreate(ctx context.Context, name, displayName, email string) error {
 	args := []string{"users", "create", name}

@@ -76,6 +76,7 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	api := app.Group(cfg.Path+"/api", guard.Allowed, guard.CSRF())
 	api.Get("/meta", h.meta)
 	api.Get("/nodes", h.nodes)
+	api.Post("/nodes/register", h.nodeRegister)
 	api.Post("/nodes/:id/rename", h.nodeRename)
 	api.Post("/nodes/:id/expire", h.nodeExpire)
 	api.Post("/nodes/:id/tags", h.nodeTags)
