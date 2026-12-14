@@ -28,6 +28,7 @@ state is the admin password hash and login name in a 0700 directory.
 - [Headscale permissions](#headscale-permissions)
 - [API endpoints](#api-endpoints)
 - [State and data](#state-and-data)
+- [Maintenance](#maintenance)
 - [Tests](#tests)
 - [Implementation notes](#implementation-notes)
 - [FAQ](#faq)
@@ -289,7 +290,8 @@ ends every session and returns to the login page; changing the username also
 invalidates existing sessions.
 
 Forgetting the password: remove `admin.hash` in `/var/lib/headscale-panel` and
-restart the service; a new setup link appears in the journal.
+run `systemctl restart headscale-panel`; a new setup link appears in the
+journal.
 
 
 ## Configuration
@@ -419,6 +421,82 @@ Headscale's message.
 There is no database and no audit log. Headscale keeps its own users, nodes,
 keys and policy.
 
+## Maintenance
+
+### Status, logs and restarts
+
+```sh
+systemctl status headscale-panel
+journalctl -u headscale-panel -f
+systemctl restart headscale-panel     # after env/config permission changes
+systemctl reload headscale-panel      # SIGHUP: reload TLS certificate only
+```
+
+The panel logs startup (URL, setup link when pending, version) and TLS reload
+results; it does not log request or response bodies. Headscale's own log is
+separate.
+
+### Backups
+
+Back up what the panel cannot regenerate:
+
+- `/var/lib/headscale-panel` — `admin.hash` and `admin.user` (0700/0600). The
+  hash is the admin credential; restoring it restores the old password. Restart
+  the service after restoring state.
+- `/etc/headscale-panel` — `panel.env` (hidden path, listen address, paths,
+  timeout) and generated TLS files under `tls/`. Keep mode 0640 for
+  `panel.env` and `root:headscale-panel` on it.
+- Any external certificate/key paths named in `panel.env`, and the
+  `dns.extra_records_path` JSON file if used.
+
+Headscale's own database, configuration and keys are separate; back those up
+with Headscale. Restoring files requires the original ownership/modes or the
+service user cannot read them.
+
+### TLS renewal with certbot
+
+The default install stores its pair under `/etc/headscale-panel/tls/`, and
+`panel.env` points there. Point certbot's deploy hook at those files so renewal
+needs no manual copy; the hook makes the copy readable by the service user and
+reloads the certificate:
+
+```sh
+# /etc/letsencrypt/renewal-hooks/deploy/headscale-panel.sh
+#!/bin/sh
+set -e
+install -m 0644 /etc/letsencrypt/live/panel.example.com/fullchain.pem /etc/headscale-panel/tls/cert.pem
+install -m 0640 -g headscale-panel /etc/letsencrypt/live/panel.example.com/privkey.pem /etc/headscale-panel/tls/key.pem
+systemctl reload headscale-panel
+```
+
+Make the hook executable (`chmod 0755`). If you installed with
+`--tls-cert`/`--tls-key` pointing at other paths, update those files in place
+instead and make sure the service user can read the key.
+
+### Changing the hidden path or settings
+
+Edit `/etc/headscale-panel/panel.env` and run
+`systemctl restart headscale-panel`. Changing `HP_PATH` invalidates bookmarks
+and cookies; changing `HP_TLS_CERT`/`HP_TLS_KEY` requires the service user to
+be able to read the new files; changing `HP_HEADSCALE_TIMEOUT` or
+`HP_DNS_RECORDS_PATH` takes effect on restart. `update.sh` and a re-run of
+`install.sh` keep the values already written in `panel.env`.
+
+### Upgrading Headscale
+
+Upgrade Headscale with its own package/database backup procedure, then open the
+panel and check Overview, Machines and Access control. The panel parses
+Headscale v0.29 JSON fields by name; treat a new Headscale minor as unverified
+until checked. Changing Headscale's config permissions or socket group may
+require rerunning `sudo ./install.sh` so the service user is added to the new
+group.
+
+### Restoring an admin account
+
+Remove `/var/lib/headscale-panel/admin.hash` and restart the service to get a
+fresh one-time setup link in the journal; or restore `admin.hash`/`admin.user`
+from backup and restart. Changing the password or username in Settings signs
+every session out.
 
 ## Tests
 
@@ -543,9 +621,10 @@ service. Re-running `install.sh` preserves the same settings.
 
 ### I forgot the admin password
 
-Remove `/var/lib/headscale-panel/admin.hash` and restart
-`headscale-panel`; the journal prints a new one-time setup link. Changing the
-password or username in Settings ends every session.
+Remove `/var/lib/headscale-panel/admin.hash`, run
+`systemctl restart headscale-panel`, and the journal prints a new one-time
+setup link. Changing the password or username in Settings ends every session.
+See [Restoring an admin account](#restoring-an-admin-account).
 
 ### Which Headscale versions does it support?
 

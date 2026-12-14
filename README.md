@@ -84,15 +84,15 @@ under `DIR` and prints the command to run the binary in the foreground.
 ### Losing the admin password
 
 The password cannot be recovered. Remove `admin.hash` from
-`/var/lib/headscale-panel`, restart `headscale-panel`, and the journal prints a
-new one-time setup link. Changing the password or username in Settings signs
-every session out.
+`/var/lib/headscale-panel`, run `sudo systemctl restart headscale-panel`, and
+the journal prints a new one-time setup link. Changing the password or username
+in Settings signs every session out.
 
 ## Documentation
 
 | Document | Contents |
 | --- | --- |
-| [DOCS.md](DOCS.md) | Features, architecture, building/running, configuration, TLS, hidden path, permissions, API, tests, FAQ, removal |
+| [DOCS.md](DOCS.md) | Features, architecture, building/running, configuration, TLS, hidden path, permissions, API, state, maintenance and backups, tests, FAQ, removal |
 | [SECURITY.md](SECURITY.md) | Security model and limits: service user, hidden path, secrets, hardening, reporting |
 | [e2e/README.md](e2e/README.md) | Desktop, mobile and light/dark browser tests with a stateful fake Headscale |
 | [install.sh](install.sh) | Host installer: service user, config, TLS, systemd unit, setup link |
