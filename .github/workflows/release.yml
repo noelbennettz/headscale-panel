@@ -1,0 +1,111 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test ./...
+      - run: go vet ./...
+
+  build:
+    name: Build linux/${{ matrix.goarch }}
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build release tarball
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="$GITHUB_REF_NAME"
+          else
+            version="dev-${GITHUB_SHA::7}"
+          fi
+          name="headscale-panel_${version}_linux_${GOARCH}"
+          mkdir -p "dist/stage/${name}"
+          go build -trimpath \
+            -ldflags "-s -w -X headscale-panel/internal/version.Version=${version}" \
+            -o "dist/stage/${name}/headscale-panel" .
+          cp install.sh update.sh uninstall.sh README.md DOCS.md SECURITY.md LICENSE screenshot.png "dist/stage/${name}/"
+          tar -C dist/stage -czf "dist/${name}.tar.gz" "${name}"
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.goarch }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum headscale-panel_*.tar.gz > checksums.txt
+          cat checksums.txt
+      - name: Create or update release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            extra=()
+            if [[ "$TAG" == *-* ]]; then
+              extra+=(--prerelease)
+            fi
+            gh release create "$TAG" dist/* \
+              --title "Headscale Panel $TAG" \
+              --generate-notes \
+              "${extra[@]}"
+          fi
+      - name: Summary
+        run: |
+          {
+            echo "### Release ${{ github.ref_name }}"
+            echo
+            echo "Assets:"
+            echo
+            echo '```'
+            cat dist/checksums.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

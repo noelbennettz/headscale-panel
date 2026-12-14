@@ -1,6 +1,7 @@
 # Headscale Panel — a web panel for a host-installed Headscale server
 
-> This tree documents the current `main`. There are no tagged releases yet.
+> This tree documents the current `main`. Tagged releases are built by CI and
+> published on [GitHub Releases](https://github.com/noelbennettz/headscale-panel/releases).
 
 [![Go](https://img.shields.io/badge/Go-go.mod-00ADD8?logo=go&logoColor=white)](go.mod)
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
@@ -58,6 +59,26 @@ sudo ./install.sh --hostname panel.example.com
 If the preflight names missing OS/Go packages, either run the printed package
 command or let the installer do it with `sudo ./install.sh --install-deps
 --hostname panel.example.com`.
+
+### From a release (no Go needed)
+
+Tagged releases contain static Linux binaries for `amd64` and `arm64` together
+with the install/update/uninstall scripts, documentation and `checksums.txt`:
+
+```sh
+# download the tarball for your architecture and checksums.txt from
+# https://github.com/noelbennettz/headscale-panel/releases
+sha256sum -c checksums.txt
+tar -xzf headscale-panel_<version>_linux_amd64.tar.gz
+cd headscale-panel_<version>_linux_amd64
+sudo ./install.sh --hostname panel.example.com
+```
+
+`install.sh` finds the prebuilt `headscale-panel` binary in the extracted
+directory and skips the Go build. To update a release install, extract the new
+tarball and run `sudo ./update.sh --binary ./headscale-panel`.
+
+### From source
 
 The installer creates the `headscale-panel` system user, adds it to the group
 that owns Headscale's config and socket, checks that the CLI works as that user,

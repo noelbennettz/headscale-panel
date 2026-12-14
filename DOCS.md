@@ -1,8 +1,8 @@
 # Headscale Panel documentation
 
-> This tree documents the current `main`. There are no tagged releases yet. The
-> Headscale fields the panel relies on come from Headscale v0.29 (tested against
-> v0.29.7).
+> This tree documents the current `main`. Tagged releases are built by CI and
+> published on GitHub Releases; the Headscale fields the panel relies on come
+> from Headscale v0.29 (tested against v0.29.7).
 
 **Headscale Panel** is a single Go binary that serves a web UI for a Headscale
 server on the same host. The page, stylesheet, renderer and three languages are
@@ -174,6 +174,7 @@ main.go                     process assembly, TLS listener and signals
 install.sh                  host installer (service user, env, TLS, unit, link)
 update.sh                   rebuild/reinstall, keep settings, restart service
 uninstall.sh                remove service and files; never touches Headscale
+.github/workflows/release.yml  tag-triggered tests, cross-builds and GitHub release
 internal/config/            HP_* configuration and validation
 internal/auth/              admin state, sessions, CSRF, limiter, login page
 internal/hsc/               Headscale CLI client, models, argv commands
@@ -197,6 +198,29 @@ shellcheck install.sh update.sh uninstall.sh
 (cd e2e && go test -v ./...)       # browser tests; see e2e/README.md
 ```
 
+
+### Releases (CI builds)
+
+Pushing a tag matching `v*` runs `.github/workflows/release.yml` on GitHub
+Actions: it runs `go test ./...` and `go vet ./...`, cross-builds static
+`CGO_ENABLED=0` Linux binaries for `amd64` and `arm64` (version injected with
+`-X headscale-panel/internal/version.Version=<tag>`), packs each tarball with
+`headscale-panel`, `install.sh`, `update.sh`, `uninstall.sh` and the docs,
+writes `checksums.txt`, and creates or updates the GitHub Release with
+`--generate-notes`. A manual `workflow_dispatch` runs the same tests and builds
+and uploads the tarballs as Actions artifacts without publishing a release.
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+For a release install, extract the tarball (the bundled prebuilt binary makes
+`install.sh` skip the Go preflight requirement) and run `sudo ./install.sh
+--hostname …`. Update by extracting the new tarball and running
+`sudo ./update.sh --binary ./headscale-panel`; keep `checksums.txt` beside the
+tarball and check it with `sha256sum -c checksums.txt`. The Go toolchain is
+only needed for building from source and for `update.sh --pull`.
 
 ### Install on a host
 
