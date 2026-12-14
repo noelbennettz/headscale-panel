@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}" data-theme="dark" data-base="{{.Base}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#09090b">
+<meta name="robots" content="noindex, nofollow">
+<title>headscale panel</title>
+<link rel="icon" type="image/svg+xml" href="{{.Icon}}">
+<link rel="stylesheet" href="{{.CSS}}">
+<script nonce="{{.Nonce}}">
+(function () {
+	try {
+		var stored = localStorage.getItem("theme");
+		var dark = stored ? stored === "dark" : !window.matchMedia("(prefers-color-scheme: light)").matches;
+		document.documentElement.dataset.theme = dark ? "dark" : "light";
+		document.querySelector('meta[name="theme-color"]').content = dark ? "#09090b" : "#fafafa";
+	} catch (e) {}
+})();
+</script>
+<script type="application/json" id="dict" nonce="{{.Nonce}}">{{.Dict}}</script>
+<script type="module" src="{{.JS}}" nonce="{{.Nonce}}"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="shell">
+	<aside class="sidebar" id="sidebar">
+		<div class="brand">
+			<img src="{{.Icon}}" alt="">
+			<b>headscale</b>
+		</div>
+		<nav class="nav" id="nav" aria-label="Navigation"></nav>
+		<div class="sidebar-foot">
+			<span class="badge bad" id="transport" role="status" hidden></span>
+			<a class="nav-item" href="{{.Base}}/logout">
+				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17 8l-1.41 1.41L17.17 11H9v2h8.17l-1.58 1.58L17 16l4-4-4-4zM5 5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h7v-2H5V5z"/></svg>
+				<span>Sign out</span>
+			</a>
+		</div>
+	</aside>
+
+	<div class="content">
+		<header class="topbar">
+			<button class="btn icon ghost hamburger" id="nav-toggle" type="button" aria-label="Menu"
+				aria-controls="sidebar" aria-expanded="false">
+				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z"/></svg>
+			</button>
+			<h1 id="view-title">headscale</h1>
+			<div class="right">
+				<button class="btn icon ghost" id="refresh" type="button" aria-label="Refresh" title="Refresh">
+					<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17.65 6.35A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.76-4.24L13 11h7V4l-2.35 2.35z"/></svg>
+				</button>
+				<button class="btn icon ghost" id="theme" type="button" aria-label="Theme" title="Theme">
+					<svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12.3 3a9 9 0 1 0 8.7 11.3A7.5 7.5 0 0 1 12.3 3z"/></svg>
+					<svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.4v2.2M12 19.4v2.2M2.4 12h2.2M19.4 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6"/></svg>
+				</button>
+			</div>
+		</header>
+		<main id="main" aria-busy="true">
+			<div class="loading" id="loading" role="status">
+				<svg class="spinner" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="20"></circle></svg>
+				<span>headscale panel</span>
+			</div>
+		</main>
+	</div>
+</div>
+
+<div class="snackbar" id="snackbar" role="status" aria-live="polite"></div>
+<div id="dialogs"></div>
+<noscript><p class="panel-noscript">This panel is drawn by JavaScript, which this browser has switched off.</p></noscript>
+</body>
+</html>

@@ -1,0 +1,64 @@
+package web
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+
+	"headscale-panel/internal/auth"
+)
+
+func (h *handlers) policyGet(c fiber.Ctx) error {
+	text, err := h.hs.PolicyGet(context.Background())
+	if err != nil {
+		return c.JSON(fiber.Map{"available": false, "text": "", "error": err.Error()})
+	}
+	return c.JSON(fiber.Map{"available": true, "text": text})
+}
+
+func (h *handlers) policySet(c fiber.Ctx) error {
+	var body struct {
+		Text string `json:"text"`
+	}
+	if err := c.Bind().Body(&body); err != nil {
+		return fail(c, fiber.StatusBadRequest, "invalid request body")
+	}
+	if strings.TrimSpace(body.Text) == "" {
+		return fail(c, fiber.StatusBadRequest, "the policy cannot be empty")
+	}
+	if len(body.Text) > 512*1024 {
+		return fail(c, fiber.StatusBadRequest, "the policy is larger than 512 KiB")
+	}
+	if err := h.hs.PolicySet(context.Background(), body.Text+"\n"); err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	return c.JSON(fiber.Map{"ok": true})
+}
+
+func (h *handlers) changePassword(c fiber.Ctx) error {
+	var body struct {
+		Current string `json:"current"`
+		New     string `json:"new"`
+	}
+	if err := c.Bind().Body(&body); err != nil {
+		return fail(c, fiber.StatusBadRequest, "invalid request body")
+	}
+	if err := h.state.ChangePassword(body.Current, body.New); err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	// The session key derives from the hash, so the old cookie is already
+	// invalid; clear it so the browser does not keep sending it.
+	c.Cookie(&fiber.Cookie{
+		Name:     auth.CookieSession,
+		Value:    "",
+		Path:     h.cfg.Path,
+		MaxAge:   -1,
+		Expires:  time.Unix(0, 0),
+		HTTPOnly: true,
+		Secure:   true,
+		SameSite: fiber.CookieSameSiteStrictMode,
+	})
+	return c.JSON(fiber.Map{"ok": true})
+}

@@ -1,0 +1,118 @@
+package web
+
+import (
+	"errors"
+	"net"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+)
+
+var (
+	tagRE        = regexp.MustCompile(`^tag:[a-z0-9][a-z0-9-]*$`)
+	userNameRE   = regexp.MustCompile(`^[A-Za-z0-9._@][A-Za-z0-9._@+-]*$`)
+	durationRE   = regexp.MustCompile(`^[0-9]+(ms|s|m|h|d|w|y)?([0-9]+(ms|s|m|h|d|w|y))*$`)
+	renameNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+)
+
+func fail(c fiber.Ctx, status int, message string) error {
+	return c.Status(status).JSON(fiber.Map{"error": message})
+}
+
+func idParam(c fiber.Ctx) (uint64, error) {
+	id, err := strconv.ParseUint(c.Params("id"), 10, 64)
+	if err != nil || id == 0 {
+		return 0, errors.New("invalid identifier")
+	}
+	return id, nil
+}
+
+func nonNil[T any](values []T) []T {
+	if values == nil {
+		return []T{}
+	}
+	return values
+}
+
+func validateNodeName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	switch {
+	case name == "":
+		return "", errors.New("the name cannot be empty")
+	case len(name) > 64:
+		return "", errors.New("the name must be at most 64 characters")
+	case !renameNameRE.MatchString(name):
+		return "", errors.New("use letters, digits, dots, underscores or hyphens, starting with a letter or digit")
+	}
+	return name, nil
+}
+
+func validateUserName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	switch {
+	case name == "":
+		return "", errors.New("the user name cannot be empty")
+	case len(name) > 64:
+		return "", errors.New("the user name must be at most 64 characters")
+	case !userNameRE.MatchString(name):
+		return "", errors.New("use letters, digits, dots, underscores, @, + or hyphens")
+	}
+	return name, nil
+}
+
+func validateTags(tags []string) ([]string, error) {
+	if len(tags) > 32 {
+		return nil, errors.New("at most 32 tags")
+	}
+	seen := make(map[string]bool, len(tags))
+	out := make([]string, 0, len(tags))
+	for _, tag := range tags {
+		tag = strings.TrimSpace(tag)
+		if !tagRE.MatchString(tag) {
+			return nil, errors.New("tags must look like tag:name using lowercase letters, digits and hyphens")
+		}
+		if !seen[tag] {
+			seen[tag] = true
+			out = append(out, tag)
+		}
+	}
+	return out, nil
+}
+
+func validateRoutes(routes []string) ([]string, error) {
+	if len(routes) > 64 {
+		return nil, errors.New("at most 64 routes")
+	}
+	seen := make(map[string]bool, len(routes))
+	out := make([]string, 0, len(routes))
+	for _, route := range routes {
+		route = strings.TrimSpace(route)
+		if _, _, err := net.ParseCIDR(route); err != nil {
+			return nil, errors.New("routes must be CIDR ranges, e.g. 192.168.1.0/24")
+		}
+		if !seen[route] {
+			seen[route] = true
+			out = append(out, route)
+		}
+	}
+	return out, nil
+}
+
+func validateDuration(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" || len(value) > 32 || !durationRE.MatchString(value) {
+		return "", errors.New("expiration must be a duration such as 30m, 24h or 7d")
+	}
+	return value, nil
+}
+
+func parseExpiryTime(value string) (time.Time, error) {
+	at, err := time.Parse(time.RFC3339, strings.TrimSpace(value))
+	if err != nil {
+		return time.Time{}, errors.New("expiry must be an RFC3339 timestamp, e.g. 2026-02-01T00:00:00Z")
+	}
+	return at, nil
+}

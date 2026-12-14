@@ -1,0 +1,282 @@
+# headscale-panel documentation
+
+This document describes the current `main` tree. No tagged release exists yet.
+The headscale fields the panel relies on come from headscale v0.29.
+
+## Contents
+
+- [What it is](#what-it-is)
+- [Install and update](#install-and-update)
+- [First start and login](#first-start-and-login)
+- [Pages](#pages)
+- [Configuration](#configuration)
+- [TLS](#tls)
+- [Hidden path](#hidden-path)
+- [Headscale permissions](#headscale-permissions)
+- [API](#api)
+- [State and data](#state-and-data)
+- [Tests](#tests)
+- [Implementation notes](#implementation-notes)
+- [Removal](#removal)
+
+## What it is
+
+One static Go binary with the page, stylesheet, renderer and three languages
+embedded. It runs as the `headscale-panel` service user on the headscale host,
+answers on one HTTPS port, and invokes the local `headscale` CLI over its Unix
+socket with separate argv entries. No shell is involved, no Node runtime, no
+container, no database and no state beyond two small files in the state
+directory.
+
+The look comes from `amneziawg-ui`: neutral dark and light themes, fixed
+sidebar, cards and tables. The page set follows headplane: Overview, Machines,
+Users, Access control, Auth keys and Settings.
+
+## Install and update
+
+On the host, run as root:
+
+```sh
+sudo ./install.sh --hostname panel.example.com \
+  --tls-cert /etc/letsencrypt/live/panel.example.com/fullchain.pem \
+  --tls-key  /etc/letsencrypt/live/panel.example.com/privkey.pem
+```
+
+Without `--tls-cert`/`--tls-key` the installer generates a self-signed
+certificate under `/etc/headscale-panel/tls` for `--hostname` (default: the
+host's FQDN). Other options: `--listen ADDR` (default `:8443`),
+`--headscale-bin PATH` (default `headscale`), `--headscale-config PATH` (default
+`/etc/headscale/config.yaml`), `--binary PATH`, `--no-systemd`.
+
+What the installer does:
+
+1. Creates the `headscale-panel` system user and a 0700 state directory at
+   `/var/lib/headscale-panel`.
+2. Installs the binary to `/usr/local/bin/headscale-panel`.
+3. Adds the service user to the group of the headscale config and socket, then
+   checks that the config is readable and `headscale users list -o json` works
+   as that user. If either fails it stops and prints the exact command to fix
+   the permission or socket setting.
+4. Writes `/etc/headscale-panel/panel.env` (0640 root:headscale-panel) with a
+   generated hidden path, then writes and starts the systemd unit.
+5. Prints the URL and, when found in the journal, the one-time setup link.
+
+Re-running the installer is the update path: it replaces the binary and unit,
+keeps the existing hidden path and TLS files, and leaves the admin account.
+`systemctl reload headscale-panel` sends `SIGHUP` and reloads the certificate.
+
+For a local test without root, `./install.sh --prefix DIR` puts the binary,
+config, self-signed certificate, state and unit under `DIR`, skips user
+creation and systemd, and prints a foreground `set -a; . panel.env; …` command.
+`./uninstall.sh --prefix DIR` removes it.
+
+The systemd unit runs with `NoNewPrivileges`, an empty capability set,
+`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `PrivateDevices`,
+`RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `RestrictNamespaces`,
+`LockPersonality`, `MemoryDenyWriteExecute` and `ReadWritePaths` limited to the
+state directory.
+
+## First start and login
+
+On a fresh state directory the service logs a one-time link:
+
+```
+https://<host>:8443/<hidden-path>/setup?token=<token>
+```
+
+The token lives in memory for an hour and dies on restart; the link works once.
+The setup page asks for an admin user name and a password of at least 12
+characters. Only the argon2id hash goes to `admin.hash`, the name to
+`admin.user`. The login page is under `<hidden-path>/login`; a session cookie is
+valid for 12 hours. Changing the password in Settings rotates the session key,
+ends every session and returns to the login page.
+
+Forgetting the password: remove `admin.hash` in `/var/lib/headscale-panel` and
+restart the service; a new setup link appears in the journal.
+
+## Pages
+
+### Overview
+
+Four figures — machines (online/total), users, active auth keys, headscale
+version with the panel version — and a table of machines that are expired or
+expire within seven days.
+
+### Machines
+
+Table of every node with name, user, addresses, online state, last seen, expiry
+and tags. Filter box, sortable columns, a detail dialog on row click, and a row
+menu with: Details, Rename, Log out now, Set expiry, Disable expiry, Edit tags,
+Approved routes, Delete. Confirmation dialogs cover log out and delete. Approved
+routes are edited as checkboxes over the machine's available and already
+approved routes.
+
+### Users
+
+Headscale users with machine counts; add a user and delete a user (with its
+pre-auth keys) after confirmation.
+
+### Access control
+
+Reads the policy with `headscale policy get` and shows it as HuJSON. Saving runs
+`headscale policy check -f` and then `headscale policy set -f`. Both succeed
+only when headscale uses `policy.mode: database`; in file mode the page shows a
+notice and the server's error instead of the editor.
+
+### Auth keys
+
+Lists pre-auth keys with the masked key value headscale returns. The row menu
+expires or deletes a key. Create key asks for user, expiration, reusable,
+ephemeral and optional tags; the full key is shown once in a dialog with a copy
+button and is never written to the journal.
+
+### Settings
+
+Admin password change, admin user name, panel version, headscale version, and
+the connection state (`Local headscale CLI` or the CLI error).
+
+## Configuration
+
+All settings are environment variables read from
+`/etc/headscale-panel/panel.env`.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `HP_LISTEN` | `:8443` | TLS listen address |
+| `HP_TLS_CERT` | required | PEM certificate (full chain) |
+| `HP_TLS_KEY` | required | PEM private key |
+| `HP_PATH` | required | Hidden path prefix: `/` plus 16–128 URL-safe characters, no trailing slash and no nested segments |
+| `HP_STATE_DIR` | `/var/lib/headscale-panel` | Directory for `admin.hash` and `admin.user`, and temporary policy files |
+| `HP_HEADSCALE_BIN` | `headscale` | headscale CLI binary |
+| `HP_HEADSCALE_CONFIG` | empty | Passed as `--config` when set; empty lets headscale search its default paths |
+| `HP_HEADSCALE_TIMEOUT` | `15s` | Per-command timeout |
+
+The process refuses to start when `HP_PATH` is missing or weak, when TLS files
+are unset, or when the certificate pair cannot be loaded.
+
+## TLS
+
+The panel terminates TLS itself: it loads `HP_TLS_CERT` and `HP_TLS_KEY` at
+startup, serves TLS 1.2+ over HTTP/1.1, and has no plain-HTTP listener. `SIGHUP`
+reloads both files; if the new pair fails to load the old certificate stays in
+service and an error is logged. No port 80 redirect is served, so `/` reveals
+nothing on either scheme. A self-signed installer certificate produces browser
+warnings until replaced.
+
+## Hidden path
+
+Every route — panel, assets, login, setup, logout and API — sits under
+`HP_PATH`. Any other path, including `/`, `/favicon.ico` and `/robots.txt`,
+answers `404` with an empty body, no `Server` header and no redirect. Cookies
+use `Path=<HP_PATH>` so they are not sent to other paths. Responses carry a
+CSP with a per-process nonce (`default-src 'none'`, self plus nonce for scripts
+and styles, no framing), `X-Content-Type-Options`, `Referrer-Policy:
+no-referrer`, `X-Frame-Options`, `Permissions-Policy` and HSTS.
+
+Changing `HP_PATH` invalidates existing bookmarks and cookies; edit `panel.env`
+and restart. The installer preserves the existing path on reinstall.
+
+## Headscale permissions
+
+The service user needs exactly what the CLI needs:
+
+- **Config read access.** `headscale` reads its `config.yaml` on every CLI run.
+  The installer adds the service user to the group owning the file and checks
+  that the user can read it; fix with `chgrp <group> config.yaml && chmod 0640
+  config.yaml` when needed.
+- **Socket access.** The CLI talks to headscale over `unix_socket` (from the
+  config, default `/var/run/headscale/headscale.sock`). Headscale must create
+  the socket with group read/write access, for example
+  `unix_socket_permission: "0770"`. The socket inherits the group of the
+  directory or the headscale process; the installer adds the service user to the
+  group it finds on the socket or the config and verifies with `users list`.
+
+The installer never edits headscale's configuration and never restarts
+headscale.
+
+## API
+
+JSON under `<HP_PATH>/api/`; session cookie required, writes need `X-CSRF-Token`
+matching the `hp_csrf` cookie. Errors are `{"error": "..."}`.
+
+| Method and path | Body / result |
+| --- | --- |
+| `GET /meta` | panel version, admin user, headscale version or error |
+| `GET /nodes` | `{"nodes": [...]}` with epoch-second timestamps and display name |
+| `POST /nodes/:id/rename` | `{"name": "..."}` |
+| `POST /nodes/:id/expire` | `{"mode": "now" \| "disable"}` or `{"mode": "at", "at": RFC3339}` |
+| `POST /nodes/:id/tags` | `{"tags": ["tag:..."]}` (at least one) |
+| `POST /nodes/:id/routes` | `{"routes": ["10.0.0.0/8"]}` replaces approved routes |
+| `DELETE /nodes/:id` | deletes the node |
+| `GET /users` | `{"users": [...]}` |
+| `POST /users` | `{"name": "..."}` |
+| `DELETE /users/:id` | destroys the user |
+| `GET /keys` | `{"keys": [...]}` with masked keys |
+| `POST /keys` | user_id, expiration, reusable, ephemeral, tags → `{"key": "full value"}` |
+| `POST /keys/:id/expire`, `DELETE /keys/:id` | expire or delete a key |
+| `GET /policy` | `{"available": bool, "text": HuJSON, "error"?: "..."}` |
+| `PUT /policy` | `{"text": HuJSON}` runs check then set |
+| `POST /settings/password` | `{"current": "...", "new": "..."}` |
+
+Request values are validated (identifiers, names, tags, CIDR routes, RFC3339
+timestamps, durations) before any headscale command runs, and no value reaches
+a shell.
+
+## State and data
+
+`/var/lib/headscale-panel` (0700, owned by the service user) holds:
+
+- `admin.hash` — argon2id PHC string of the admin password (0600).
+- `admin.user` — the admin login name (0600).
+- short-lived `policy-*.hujson` files while saving a policy.
+
+There is no database and no audit log. headscale keeps its own users, nodes,
+keys and policy.
+
+## Tests
+
+```sh
+go test ./...                                    # unit and HTTP tests, fake headscale
+go vet ./...
+go build ./...
+bash -n install.sh uninstall.sh
+shellcheck install.sh uninstall.sh
+```
+
+The HTTP tests build the Fiber app with a fake `headscale` shell script and
+cover: empty 404 outside the hidden path, setup token and login flow, cookie
+scope and flags, session expiry, password-change invalidation, CSRF refusal,
+validation rejection, argv construction, policy check-before-set, error
+extraction and timeouts. A local end-to-end run against a real headscale
+v0.29.7 container (dedicated user, socket 0770, config 0640) was done with the
+real CLI, TLS via a self-signed certificate, and headless Chrome for the pages.
+
+## Implementation notes
+
+- `internal/hsc` runs `headscale` with argv only; `--config` is prepended when
+  configured. Errors are taken from `Error: ...` or logrus `error="..."` and the
+  gRPC prefix `rpc error: code = … desc = ` is removed.
+- headscale serialises empty lists as `null`; every list is normalised to `[]`.
+  Timestamps arrive as `{seconds, nanos}` and are sent to the page as epoch
+  seconds.
+- Pre-auth keys are created with `-o json` to capture the full key; the list
+  endpoint masks them.
+- The front end is plain ES modules and hand-written CSS embedded with
+  `go:embed`; there is no build step. Assets are content-hashed in their URLs
+  and served immutable. The page dictionary is merged from
+  `internal/web/i18n/{en,zh-Hans,zh-Hant}.json` at startup and embedded in the
+  document as data.
+
+## Removal
+
+`sudo ./uninstall.sh` stops and disables the service, removes
+`/usr/local/bin/headscale-panel`, the unit, `/etc/headscale-panel` (including
+generated TLS files) and `/var/lib/headscale-panel` (the admin hash), then
+deletes the `headscale-panel` system user. `--keep-state` keeps the state
+directory. `--prefix DIR` removes a test install under `DIR`.
+
+What is left behind: headscale, its configuration, database and keys, and the
+headscale group membership entries for other users are untouched. The
+`headscale-panel` user's membership of the headscale group disappears with the
+user.
+

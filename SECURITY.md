@@ -1,0 +1,80 @@
+# Security policy and limitations
+
+`headscale-panel` is a web front end for the local `headscale` CLI. It runs as a
+dedicated, unprivileged service user next to headscale, terminates TLS itself,
+and answers only under one hidden path prefix.
+
+## Reporting a problem
+
+Open a **private security advisory** on this repository (Security → Advisories →
+"Report a vulnerability"). Please do not open a public issue for anything that
+would let someone run commands or read data they should not.
+
+## What the panel can do
+
+Every action goes through `headscale` with separate argv entries (no shell is
+involved). As a member of the group that can use headscale's Unix socket and
+read its config, the service user can do what the headscale CLI can do: list
+and delete nodes, rename and expire them, change tags and routes, create users,
+destroy users and mint or revoke pre-auth keys. There is no read-only mode and
+no per-role access control.
+
+- **One admin credential.** The panel stores an argon2id hash (`admin.hash`)
+  and the login name (`admin.user`) in a 0700 state directory, files 0600.
+  Sessions are HMAC-signed cookies scoped to the hidden path, `Secure`,
+  `HttpOnly`, `SameSite=Strict`, valid for 12 hours. Changing the password
+  rotates the signing key and ends every session.
+- **First start.** With no stored hash the panel mints a one-time setup token,
+  prints it once to the service log, and serves only the setup page for an hour
+  until a password is chosen. Restarting prints a new token.
+- **CSRF.** Every write needs a double-submit token; login and setup forms
+  carry it as a hidden field, API calls as `X-CSRF-Token`.
+- **Login throttling.** Five failed attempts from one address lock it out for
+  five minutes. Hash verification is constant-time.
+- **TLS.** The panel requires a certificate and key and has no plain-HTTP mode.
+  It does not listen on port 80. `SIGHUP` reloads the certificate; a bad pair
+  keeps the old one.
+
+## The hidden path is not authentication
+
+The installer generates a 128-bit path prefix. Requests outside it — including
+`/`, `/favicon.ico` and `/robots.txt` — get a 404 with an empty body, no `Server`
+header and no redirect. That keeps the panel out of scanner results; it does not
+protect anyone who learns the URL from browser history, a screenshot or a
+reverse proxy log. Authentication is still the admin password.
+
+TLS certificates are public too: the SNI name and Certificate Transparency logs
+show that a TLS service exists. Combine the panel with a firewall allowlist or
+bind it to the tailnet interface when that matters.
+
+## Secrets and logs
+
+- **Pre-auth keys.** `headscale preauthkeys list` returns masked keys. A newly
+  created key is shown once in a dialog and returned once by the API; the panel
+  does not log request or response bodies.
+- **headscale config access.** The CLI needs to read headscale's `config.yaml`
+  (it contains paths and possibly OIDC secrets). The installer adds the service
+  user to the group owning that file; it does not copy or store the file.
+- **Systemd hardening.** The unit runs with `NoNewPrivileges`, an empty
+  capability set, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`,
+  `RestrictAddressFamilies` limited to IPv4/IPv6/Unix and only the state
+  directory writable.
+
+## Limits worth knowing
+
+- **Coupled to headscale's CLI and JSON.** The panel parses `-o json` output by
+  field name (`given_name`, `approved_routes`, `expiration.seconds`, …). A
+  headscale upgrade that renames a field is not detected at runtime; treat a
+  new headscale minor as unverified until the integration check is extended.
+- **Access control edits need database policy mode.** The panel runs
+  `headscale policy check` and `policy set`; both succeed only when headscale
+  uses `policy.mode: database`. In file mode the page is read-only and shows
+  the server's error.
+- **No DNS or headscale settings pages.** Editing `config.yaml` or DNS records
+  is outside the CLI permission model; the panel does not read or write those
+  files.
+- **No SSO, multi-user roles, browser SSH or machine agent.** There is one
+  admin account.
+- **Self-signed certificate by default.** When the installer generates one,
+  browsers must accept a warning; supply real certificate paths for a public
+  deployment.
