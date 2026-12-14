@@ -28,6 +28,12 @@ func TestDesktopSetupOverviewAndTheme(t *testing.T) {
 
 	app.expectText("Overview")
 	app.expectText("v0.29.7")
+	if brand := strings.TrimSpace(app.text(".brand b")); brand != "Headscale" {
+		t.Fatalf("brand title = %q, want Headscale", brand)
+	}
+	if title, _ := app.eval("document.title").(string); title != "Headscale panel" {
+		t.Fatalf("document title = %q", title)
+	}
 	if active, _ := app.eval("document.querySelector('.nav-item[aria-current=\"page\"]')?.innerText").(string); !strings.Contains(active, "Overview") {
 		t.Fatalf("active nav = %q", active)
 	}
