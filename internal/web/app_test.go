@@ -31,7 +31,12 @@ case "$cmd" in
   "preauthkeys list") printf '%s\n' '[{"id":4,"key":"hskey-auth-xx-***","user":{"id":1,"name":"alice"},"reusable":true,"expiration":{"seconds":1767312000}}]' ;;
   "preauthkeys create") printf '%s\n' '{"id":5,"key":"hskey-auth-full-secret"}' ;;
   version) printf 'headscale version v0.29.7\n' ;;
-  "policy get") printf '{"acls":[]}\n' ;;
+  "policy get")
+    if [[ -n "${FAKE_NO_POLICY:-}" ]]; then
+      printf 'Error: loading ACL policy: rpc error: code = Unknown desc = loading ACL from database: acl policy not found\n' >&2
+      exit 1
+    fi
+    printf '{"acls":[]}\n' ;;
   *) printf 'ok\n' ;;
 esac
 `

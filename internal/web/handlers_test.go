@@ -41,11 +41,20 @@ func TestReadAndWriteEndpoints(t *testing.T) {
 	resp.Body.Close()
 
 	// Writes with the token reach the fake headscale with the right argv.
-	req = jsonRequest(http.MethodPost, testBase+"/api/users", `{"name":"bob"}`, cookies...)
+	req = jsonRequest(http.MethodPost, testBase+"/api/users",
+		`{"name":"bob","display_name":"Bob B","email":"bob@example.com"}`, cookies...)
 	req.Header.Set("X-CSRF-Token", csrf)
 	resp = h.do(req)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("create user = %d %s", resp.StatusCode, bodyText(t, resp))
+	}
+	resp.Body.Close()
+
+	req = jsonRequest(http.MethodPost, testBase+"/api/users/1/rename", `{"name":"alicia"}`, cookies...)
+	req.Header.Set("X-CSRF-Token", csrf)
+	resp = h.do(req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("rename user = %d %s", resp.StatusCode, bodyText(t, resp))
 	}
 	resp.Body.Close()
 
@@ -70,7 +79,8 @@ func TestReadAndWriteEndpoints(t *testing.T) {
 	}
 	log := string(raw)
 	for _, want := range []string{
-		"users create bob",
+		"users create bob --display-name Bob B --email bob@example.com",
+		"users rename -i 1 --new-name alicia",
 		"nodes rename -i 1 new-name",
 		"preauthkeys create -u 1 -e 24h -o json --reusable --tags tag:mobile",
 	} {
@@ -90,6 +100,9 @@ func TestReadAndWriteEndpoints(t *testing.T) {
 		{"/api/nodes/1/tags", `{"tags":["NOT_A_TAG"]}`},
 		{"/api/nodes/1/routes", `{"routes":["not-a-cidr"]}`},
 		{"/api/users", `{"name":"-bad"}`},
+		{"/api/users", `{"name":"bob","email":"not-an-email"}`},
+		{"/api/users", `{"name":"bob","display_name":"-flag"}`},
+		{"/api/users/1/rename", `{"name":"-bad"}`},
 		{"/api/keys", `{"user_id":1,"expiration":"later"}`},
 		{"/api/policy", `{"text":"   "}`},
 	}
@@ -112,6 +125,18 @@ func TestReadAndWriteEndpoints(t *testing.T) {
 	resp = h.do(req)
 	if body = bodyText(t, resp); resp.StatusCode != http.StatusNotFound || !strings.Contains(body, `"error"`) {
 		t.Fatalf("unknown api = %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestEmptyDatabasePolicyIsEditable(t *testing.T) {
+	h := newHarness(t)
+	session, csrf := h.setupAndLogin(t)
+	t.Setenv("FAKE_NO_POLICY", "1")
+	req := jsonRequest(http.MethodGet, testBase+"/api/policy", "", authCookies(session, csrf)...)
+	resp := h.do(req)
+	body := bodyText(t, resp)
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"available":true`) || !strings.Contains(body, `"text":"{\n}\n"`) {
+		t.Fatalf("missing policy response = %d %s", resp.StatusCode, body)
 	}
 }
 

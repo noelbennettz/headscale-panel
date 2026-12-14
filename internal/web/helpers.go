@@ -14,6 +14,7 @@ import (
 var (
 	tagRE        = regexp.MustCompile(`^tag:[a-z0-9][a-z0-9-]*$`)
 	userNameRE   = regexp.MustCompile(`^[A-Za-z0-9._@][A-Za-z0-9._@+-]*$`)
+	emailRE      = regexp.MustCompile(`^[^@\s]+@[^@\s]+$`)
 	durationRE   = regexp.MustCompile(`^[0-9]+(ms|s|m|h|d|w|y)?([0-9]+(ms|s|m|h|d|w|y))*$`)
 	renameNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 )
@@ -61,6 +62,37 @@ func validateUserName(name string) (string, error) {
 		return "", errors.New("use letters, digits, dots, underscores, @, + or hyphens")
 	}
 	return name, nil
+}
+
+func validateDisplayName(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", nil
+	}
+	if len(value) > 128 || strings.HasPrefix(value, "-") || hasControl(value) {
+		return "", errors.New("the display name must be at most 128 characters, start without a hyphen and contain no control characters")
+	}
+	return value, nil
+}
+
+func validateEmail(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return "", nil
+	}
+	if len(value) > 254 || !emailRE.MatchString(value) || hasControl(value) {
+		return "", errors.New("the email address is not valid")
+	}
+	return value, nil
+}
+
+func hasControl(value string) bool {
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return true
+		}
+	}
+	return false
 }
 
 func validateTags(tags []string) ([]string, error) {

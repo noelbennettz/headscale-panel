@@ -87,9 +87,26 @@ func (c *Client) NodeApproveRoutes(ctx context.Context, id uint64, routes []stri
 	return err
 }
 
-// UserCreate creates a headscale user.
-func (c *Client) UserCreate(ctx context.Context, name string) error {
-	_, err := c.run(ctx, "users", "create", name)
+// UserCreate creates a headscale user with optional display name and email.
+func (c *Client) UserCreate(ctx context.Context, name, displayName, email string) error {
+	args := []string{"users", "create", name}
+	if displayName != "" {
+		args = append(args, "--display-name", displayName)
+	}
+	if email != "" {
+		args = append(args, "--email", email)
+	}
+	_, err := c.run(ctx, args...)
+	return err
+}
+
+// UserRename changes a headscale user's name.
+func (c *Client) UserRename(ctx context.Context, id uint64, newName string) error {
+	arg, err := idArg(id)
+	if err != nil {
+		return err
+	}
+	_, err = c.run(ctx, "users", "rename", "-i", arg, "--new-name", newName)
 	return err
 }
 

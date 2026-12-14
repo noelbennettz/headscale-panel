@@ -14,7 +14,8 @@ The panel runs as an unprivileged service user and calls the local `headscale`
 CLI over its Unix socket. It keeps no database: the only state is the admin
 password's argon2id hash and the login name, both in a root-only state
 directory. Its layout follows headplane (Overview, Machines, Users, Access
-control, Auth keys, Settings); its look and file layout follow `amneziawg-ui`.
+control with structured rules/groups editing and a diff preview, Auth keys,
+Settings); its look and file layout follow `amneziawg-ui`.
 The interface speaks English, Simplified Chinese and Traditional Chinese.
 
 ## Requirements

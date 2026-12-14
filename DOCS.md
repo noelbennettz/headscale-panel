@@ -113,15 +113,37 @@ approved routes.
 
 ### Users
 
-Headscale users with machine counts; add a user and delete a user (with its
-pre-auth keys) after confirmation.
+Headscale users with machine counts; add a user (optional display name and
+email), rename a user, and delete a user (with its pre-auth keys) after
+confirmation.
 
 ### Access control
 
-Reads the policy with `headscale policy get` and shows it as HuJSON. Saving runs
-`headscale policy check -f` and then `headscale policy set -f`. Both succeed
-only when headscale uses `policy.mode: database`; in file mode the page shows a
-notice and the server's error instead of the editor.
+Reads the policy with `headscale policy get`. Saving runs `headscale policy
+check -f` and then `headscale policy set -f`; both succeed only when headscale
+uses `policy.mode: database`. In file mode the page shows a notice and the
+server's error instead of the editor; a fresh database-mode server whose
+`policy get` reports `acl policy not found` opens as an empty policy.
+
+The editor has four tabs over one buffer:
+
+- **Rules** — tables for access rules (`acls`), grants (`grants`), SSH rules
+  (`ssh`), hosts (`hosts`) and auto approvers (`autoApprovers`). Dialogs add,
+  edit and delete entries. Access-rule destinations without a port get `:*`
+  appended; grant ports and protocols are entries like `tcp:443`; SSH `check`
+  rules take a `checkPeriod`. A hint lists the known groups, tags, hosts and
+  users.
+- **Tags & groups** — `groups` and `tagOwners` tables; names are prefixed with
+  `group:` or `tag:`, bare members are written as `user@`, and the tag table
+  counts machines carrying each tag.
+- **Edit file** — the raw HuJSON with a Format button that re-indents and drops
+  comments.
+- **Preview changes** — a line diff against the last loaded or saved text.
+
+Structured edits regenerate the whole text as two-space indented JSON, which
+drops comments and trailing commas; the page says so. A syntax error in the
+file editor blocks the structured tabs until it is fixed, and a failed save
+shows headscale's message above the tabs.
 
 ### Auth keys
 
@@ -209,7 +231,8 @@ matching the `hp_csrf` cookie. Errors are `{"error": "..."}`.
 | `POST /nodes/:id/routes` | `{"routes": ["10.0.0.0/8"]}` replaces approved routes |
 | `DELETE /nodes/:id` | deletes the node |
 | `GET /users` | `{"users": [...]}` |
-| `POST /users` | `{"name": "..."}` |
+| `POST /users` | `{"name": "...", "display_name"?: "...", "email"?: "..."}` |
+| `POST /users/:id/rename` | `{"name": "..."}` |
 | `DELETE /users/:id` | destroys the user |
 | `GET /keys` | `{"keys": [...]}` with masked keys |
 | `POST /keys` | user_id, expiration, reusable, ephemeral, tags → `{"key": "full value"}` |
@@ -246,10 +269,14 @@ shellcheck install.sh uninstall.sh
 The HTTP tests build the Fiber app with a fake `headscale` shell script and
 cover: empty 404 outside the hidden path, setup token and login flow, cookie
 scope and flags, session expiry, password-change invalidation, CSRF refusal,
-validation rejection, argv construction, policy check-before-set, error
-extraction and timeouts. A local end-to-end run against a real headscale
-v0.29.7 container (dedicated user, socket 0770, config 0640) was done with the
-real CLI, TLS via a self-signed certificate, and headless Chrome for the pages.
+validation rejection (including display name, email and user rename), argv
+construction, `users create`/`users rename` flags, policy check-before-set, an
+empty database policy reported as `acl policy not found`, error extraction and
+timeouts. A local end-to-end run against a real headscale v0.29.7 container
+(dedicated user, socket 0770, config 0640, `policy.mode: database`) covered
+setup, login, users with display name/email and rename, structured ACL edits
+(add rule, appended port, add group, format, preview diff, save), with TLS via
+a self-signed certificate and headless Chrome for the pages.
 
 ## Implementation notes
 
@@ -261,6 +288,11 @@ real CLI, TLS via a self-signed certificate, and headless Chrome for the pages.
   seconds.
 - Pre-auth keys are created with `-o json` to capture the full key; the list
   endpoint masks them.
+- Access control parses HuJSON in the browser: a tolerant parser strips line and
+  block comments and trailing commas, structured edits write two-space JSON, and
+  the preview uses an LCS line diff. Headscale validates every save.
+- Users create appends `--display-name`/`--email` only when non-empty; rename
+  uses `users rename -i <id> --new-name <name>`.
 - The front end is plain ES modules and hand-written CSS embedded with
   `go:embed`; there is no build step. Assets are content-hashed in their URLs
   and served immutable. The page dictionary is merged from

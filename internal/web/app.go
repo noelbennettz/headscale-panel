@@ -76,6 +76,7 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string) (*f
 	api.Delete("/nodes/:id", h.nodeDelete)
 	api.Get("/users", h.users)
 	api.Post("/users", h.userCreate)
+	api.Post("/users/:id/rename", h.userRename)
 	api.Delete("/users/:id", h.userDelete)
 	api.Get("/keys", h.keys)
 	api.Post("/keys", h.keyCreate)

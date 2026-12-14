@@ -774,3 +774,43 @@ table.data.detail td:first-child { width: 180px; white-space: nowrap; }
 	word-break: break-all;
 	font-size: var(--size-sm);
 }
+
+/* ── Access control tabs and diff ───────────────────────────────────────── */
+
+.tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+	border-bottom: 1px solid var(--border);
+	padding-bottom: var(--space-2);
+}
+.tabs .btn.active {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.section-head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+	margin-top: var(--space-2);
+}
+.section-head .text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.section-head h3 { font-size: var(--size-lg); font-weight: 600; }
+.section-head .actions { margin-left: auto; display: flex; gap: var(--space-2); }
+.auto-exit { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.diff {
+	margin: 0;
+	padding: var(--space-3);
+	background: var(--bg-elev);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	font-family: var(--mono);
+	font-size: var(--size-sm);
+	line-height: 1.45;
+	overflow-x: auto;
+	white-space: pre;
+}
+.diff-add { color: var(--ok); background: var(--ok-soft); }
+.diff-del { color: var(--bad); background: var(--bad-soft); }
+.diff-same { color: var(--fg-muted); }
+[hidden] { display: none !important; }

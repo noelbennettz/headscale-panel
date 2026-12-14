@@ -69,7 +69,8 @@ bind it to the tailnet interface when that matters.
 - **Access control edits need database policy mode.** The panel runs
   `headscale policy check` and `policy set`; both succeed only when headscale
   uses `policy.mode: database`. In file mode the page is read-only and shows
-  the server's error.
+  the server's error. Structured edits regenerate the text and drop comments
+  and trailing commas; the file editor preserves what is typed.
 - **No DNS or headscale settings pages.** Editing `config.yaml` or DNS records
   is outside the CLI permission model; the panel does not read or write those
   files.

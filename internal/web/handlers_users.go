@@ -20,6 +20,37 @@ func (h *handlers) users(c fiber.Ctx) error {
 
 func (h *handlers) userCreate(c fiber.Ctx) error {
 	var body struct {
+		Name        string `json:"name"`
+		DisplayName string `json:"display_name"`
+		Email       string `json:"email"`
+	}
+	if err := c.Bind().Body(&body); err != nil {
+		return fail(c, fiber.StatusBadRequest, "invalid request body")
+	}
+	name, err := validateUserName(body.Name)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	displayName, err := validateDisplayName(body.DisplayName)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	email, err := validateEmail(body.Email)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	if err := h.hs.UserCreate(context.Background(), name, displayName, email); err != nil {
+		return fail(c, fiber.StatusBadGateway, err.Error())
+	}
+	return c.JSON(fiber.Map{"ok": true})
+}
+
+func (h *handlers) userRename(c fiber.Ctx) error {
+	id, err := idParam(c)
+	if err != nil {
+		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	var body struct {
 		Name string `json:"name"`
 	}
 	if err := c.Bind().Body(&body); err != nil {
@@ -29,7 +60,7 @@ func (h *handlers) userCreate(c fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
-	if err := h.hs.UserCreate(context.Background(), name); err != nil {
+	if err := h.hs.UserRename(context.Background(), id, name); err != nil {
 		return fail(c, fiber.StatusBadGateway, err.Error())
 	}
 	return c.JSON(fiber.Map{"ok": true})

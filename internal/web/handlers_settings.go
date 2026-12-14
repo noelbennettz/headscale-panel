@@ -13,6 +13,11 @@ import (
 func (h *handlers) policyGet(c fiber.Ctx) error {
 	text, err := h.hs.PolicyGet(context.Background())
 	if err != nil {
+		// In database policy mode a fresh server has no policy row yet; that
+		// is an empty policy the page can edit, not a read failure.
+		if strings.Contains(err.Error(), "acl policy not found") {
+			return c.JSON(fiber.Map{"available": true, "text": "{\n}\n"})
+		}
 		return c.JSON(fiber.Map{"available": false, "text": "", "error": err.Error()})
 	}
 	return c.JSON(fiber.Map{"available": true, "text": text})
