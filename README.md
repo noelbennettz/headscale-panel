@@ -45,6 +45,8 @@ Chinese and Traditional Chinese.
 From a checkout of this repository, on the Headscale host:
 
 ```sh
+git clone https://github.com/noelbennettz/headscale-panel.git
+cd headscale-panel
 sudo ./install.sh --hostname panel.example.com
 ```
 
