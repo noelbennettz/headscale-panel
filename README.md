@@ -63,8 +63,11 @@ sudo ./install.sh --hostname panel.example.com
 
 If the preflight names missing OS packages, either run the printed package
 command or let the installer do it with `sudo ./install.sh --install-deps
---hostname panel.example.com`. Pin a version with `--version v0.2.0`; `--build`
-builds the checkout with Go 1.26 instead of downloading a release.
+--hostname panel.example.com`. Pin a version with `--version v0.2.1`; `--build`
+builds the checkout with Go 1.26 instead of downloading a release. Pass
+`--path /0123456789abcdef` (16-128 letters, digits, `_` or `-` after `/`) to choose
+the hidden path; otherwise a random 32-hex path is generated and kept across
+re-runs and updates.
 
 ### From a release (no Go needed)
 
@@ -115,10 +118,10 @@ Check it came up:
 
 Update in one step with `sudo ./update.sh`: it downloads the latest release
 binary (or `--build` compiles the checkout, with `--pull` to pull first),
-replaces the binary, unit and environment file, keeps the hidden path, TLS
-paths/files, Headscale config and binary path, DNS records path, timeout and
-admin account, and restarts the service. Remove it with `sudo ./uninstall.sh` —
-see [DOCS.md](DOCS.md#removal).
+replaces the binary, unit and environment file, keeps the hidden path (unless
+`--path /0123456789abcdef` is given), TLS paths/files, Headscale config and
+binary path, DNS records path, timeout and admin account, and restarts the
+service. Remove it with `sudo ./uninstall.sh` — see [DOCS.md](DOCS.md#removal).
 
 For a local test without root, `./install.sh --prefix DIR` installs everything
 under `DIR` and prints the command to run the binary in the foreground; add

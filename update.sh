@@ -10,10 +10,15 @@ die() {
 	exit 1
 }
 
+validate_path() {
+	[[ $1 =~ ^/[A-Za-z0-9_-]{16,128}$ ]]
+}
+
 usage() {
 	cat <<'EOF'
 usage: sudo ./update.sh [options]
 
+  --path PATH       set the hidden path prefix (/ plus 16-128 letters, digits, _ or -)
   --version TAG     download and install release TAG (default: latest)
   --build           build from this checkout instead of downloading a release
   --pull            git pull --ff-only in this checkout first (implies --build)
@@ -25,16 +30,17 @@ usage: sudo ./update.sh [options]
 
 By default the latest GitHub release binary is downloaded and its checksum
 verified; --build compiles this checkout and --pull pulls it first. On a host
-install the hidden path, TLS paths/files, headscale config and binary path,
-DNS records path, timeout and admin account are kept; only the binary, unit
-file and environment file are rewritten, then the service is restarted. Missing
-tools are reported with a ready-to-copy package command; --binary needs neither
-Go nor curl.
+install the hidden path (unless --path is given), TLS paths/files, headscale
+config and binary path, DNS records path, timeout and admin account are kept;
+only the binary, unit file and environment file are rewritten, then the service
+is restarted. Missing tools are reported with a ready-to-copy package command;
+--binary needs neither Go nor curl.
 EOF
 }
 
 src_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 prefix=
+hidden_path=
 release_version=
 build_from_source=0
 pull=0
@@ -43,6 +49,11 @@ no_systemd=0
 install_deps=0
 while (($#)); do
 	case $1 in
+	--path)
+		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--path needs a hidden path prefix"
+		hidden_path=$2
+		shift
+		;;
 	--version)
 		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--version needs a release tag"
 		release_version=$2
@@ -85,6 +96,9 @@ if ((build_from_source)) && [[ -n $binary || -n $release_version ]]; then
 fi
 if [[ -n $binary && -n $release_version ]]; then
 	die "--binary cannot be combined with --version"
+fi
+if [[ -n $hidden_path ]] && ! validate_path "$hidden_path"; then
+	die "invalid --path $hidden_path: use / plus 16-128 letters, digits, _ or - in one segment"
 fi
 if [[ -n $binary ]]; then
 	[[ -x $binary ]] || die "binary not executable: $binary"
@@ -232,6 +246,9 @@ elif [[ -n $release_version ]]; then
 	install_args+=(--version "$release_version")
 else
 	install_args+=(--version latest)
+fi
+if [[ -n $hidden_path ]]; then
+	install_args+=(--path "$hidden_path")
 fi
 if [[ -n $prefix ]]; then
 	install_args+=(--prefix "$prefix")

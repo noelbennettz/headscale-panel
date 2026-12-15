@@ -39,8 +39,11 @@ no per-role access control.
 
 ## The hidden path is not authentication
 
-The installer generates a 128-bit path prefix. Requests outside it — including
-`/`, `/favicon.ico` and `/robots.txt` — get a 404 with an empty body, no `Server`
+The installer generates a 128-bit path prefix by default; `--path` accepts
+16–128 letters, digits, `_` or `-` after `/`, so a shorter custom prefix is
+easier to guess than the generated 32-hex one. Requests outside the prefix —
+including `/`,
+`/favicon.ico` and `/robots.txt` — get a 404 with an empty body, no `Server`
 header and no redirect. That keeps the panel out of scanner results; it does not
 protect anyone who learns the URL from browser history, a screenshot or a
 reverse proxy log. Authentication is still the admin password.

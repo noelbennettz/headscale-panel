@@ -218,8 +218,8 @@ The workflow prunes its own runs before and after the jobs, keeping the newest
 three (`scripts/prune-runs.sh 3`, needs `actions: write`).
 
 ```sh
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.2.1
+git push origin v0.2.1
 ```
 
 `install.sh` and `update.sh` download the latest release tarball from GitHub by
@@ -248,6 +248,7 @@ Installer options:
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--listen ADDR` | `:8443` | TLS listen address |
+| `--path PATH` | keep existing, else generated | Hidden path prefix: `/` plus 16–128 letters, digits, `_` or `-` in one segment |
 | `--headscale-bin PATH` | `headscale` | Headscale binary, resolved with `command -v` |
 | `--headscale-config PATH` | `/etc/headscale/config.yaml` | Headscale config passed as `--config` and read for DNS settings |
 | `--dns-records PATH` | from config | Host path of `dns.extra_records_path` when it differs from the config path |
@@ -305,32 +306,33 @@ What the installer does:
    the permission or socket setting.
 4. Resolves the records file from `--dns-records` or the config and notes when
    it is not writable by the service user.
-5. Writes `/etc/headscale-panel/panel.env` (0640 root:headscale-panel) with a
-   generated hidden path, writes the systemd unit, enables and restarts the
-   service, and prints the URL plus the one-time setup link when found in the
-   journal.
+5. Writes `/etc/headscale-panel/panel.env` (0640 root:headscale-panel) with the
+   hidden path from `--path`, the existing `panel.env` or a generated 32-hex
+   prefix, writes the systemd unit, enables and restarts the service, and prints
+   the URL plus the one-time setup link when found in the journal.
 
-Re-running `install.sh` keeps the existing hidden path, listen address, TLS
-paths, Headscale config and binary path, DNS records path, timeout and admin
-account.
+Re-running `install.sh` keeps the existing hidden path (unless `--path` is
+given), listen address, TLS paths, Headscale config and binary path, DNS
+records path, timeout and admin account.
 
 ### Update
 
 ```sh
 sudo ./update.sh                # download the latest release, reinstall, restart
+sudo ./update.sh --path /0123456789abcdef # change the hidden path prefix as well
 sudo ./update.sh --version TAG  # install a specific release
 sudo ./update.sh --build --pull # git pull --ff-only, build, reinstall, restart
 sudo ./update.sh --binary PATH  # install a prebuilt binary
 ```
 
 `update.sh` requires an existing install (`panel.env`), replaces the binary,
-unit and environment file, keeps every setting listed above, and restarts the
-service. By default it downloads the latest release tarball and verifies its
-checksum; `--version TAG` pins one, `--build` compiles the checkout (with
-`--pull` pulling first), and `--binary PATH` skips both network and Go. It also
-takes `--prefix DIR`, `--no-systemd` and `--install-deps` for test installs;
-before pulling, downloading or building it reports missing tools with the same
-package hints.
+unit and environment file, keeps every setting listed above (unless `--path`
+changes the hidden path), and restarts the service. By default it downloads the
+latest release tarball and verifies its checksum; `--version TAG` pins one,
+`--build` compiles the checkout (with `--pull` pulling first), and `--binary
+PATH` skips both network and Go. It also takes `--prefix DIR`, `--no-systemd`
+and `--install-deps` for test installs; before pulling, downloading or building
+it reports missing tools with the same package hints.
 `systemctl reload headscale-panel` sends `SIGHUP` and reloads the TLS
 certificate without restarting.
 
@@ -382,7 +384,7 @@ All settings are environment variables read from
 | `HP_LISTEN` | `:8443` | TLS listen address |
 | `HP_TLS_CERT` | required | PEM certificate (full chain) |
 | `HP_TLS_KEY` | required | PEM private key |
-| `HP_PATH` | required | Hidden path prefix: `/` plus 16–128 letters, digits, `_` or `-`; one segment, no trailing slash |
+| `HP_PATH` | required | Hidden path prefix: `/` plus 16–128 letters, digits, `_` or `-`; one segment, no trailing slash; set with `--path` or edit `panel.env` |
 | `HP_STATE_DIR` | `/var/lib/headscale-panel` | Directory for `admin.hash` and `admin.user`, and temporary policy files |
 | `HP_HEADSCALE_BIN` | `headscale` | Headscale CLI binary |
 | `HP_HEADSCALE_CONFIG` | empty | Passed as `--config` when set; empty lets Headscale search its default paths. The DNS page reads this file, or `/etc/headscale/config.yaml` when it exists |
@@ -553,12 +555,16 @@ instead and make sure the service user can read the key.
 
 ### Changing the hidden path or settings
 
-Edit `/etc/headscale-panel/panel.env` and run
-`systemctl restart headscale-panel`. Changing `HP_PATH` invalidates bookmarks
-and cookies; changing `HP_TLS_CERT`/`HP_TLS_KEY` requires the service user to
-be able to read the new files; changing `HP_HEADSCALE_TIMEOUT` or
+Change the hidden path with `sudo ./update.sh --path /0123456789abcdef` (or
+`sudo ./install.sh --path /0123456789abcdef`); the installer validates the prefix,
+rewrites `panel.env` and restarts the service. For other settings, edit
+`/etc/headscale-panel/panel.env` and run `systemctl restart headscale-panel`.
+Changing `HP_PATH` invalidates bookmarks and cookies and the old prefix returns
+empty 404s; changing `HP_TLS_CERT`/`HP_TLS_KEY` requires the service user to be
+able to read the new files; changing `HP_HEADSCALE_TIMEOUT` or
 `HP_DNS_RECORDS_PATH` takes effect on restart. `update.sh` and a re-run of
-`install.sh` keep the values already written in `panel.env`.
+`install.sh` keep the values already written in `panel.env` unless the matching
+option is passed.
 
 ### Upgrading Headscale
 
@@ -707,12 +713,13 @@ unit adds it to `ReadWritePaths`.
 
 ### How do I update or keep settings?
 
-Run `sudo ./update.sh` to install the latest release, `--version TAG` to pin
-one, `--build --pull` to pull and build this checkout, or `--binary PATH` for
-a local binary. It keeps the hidden path, listen address, TLS paths/files,
-Headscale config and binary path, DNS records path, timeout and admin account,
-rewrites the binary/unit/env and restarts the service. Re-running `install.sh`
-preserves the same settings.
+Run `sudo ./update.sh` to install the latest release, `--path PATH` to change
+the hidden path, `--version TAG` to pin one, `--build --pull` to pull and build
+this checkout, or `--binary PATH` for a local binary. It keeps the hidden path
+(unless `--path` is given), listen address, TLS paths/files, Headscale config
+and binary path, DNS records path, timeout and admin account, rewrites the
+binary/unit/env and restarts the service. Re-running `install.sh` preserves the
+same settings.
 
 ### I forgot the admin password
 

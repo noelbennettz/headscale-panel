@@ -13,11 +13,16 @@ die() {
 	exit 1
 }
 
+validate_path() {
+	[[ $1 =~ ^/[A-Za-z0-9_-]{16,128}$ ]]
+}
+
 usage() {
 	cat <<'EOF'
 usage: ./install.sh [options]
 
   --listen ADDR             TLS listen address (default: :8443)
+  --path PATH               hidden path prefix (/ plus 16-128 letters, digits, _ or -)
   --headscale-bin PATH      headscale binary (default: headscale)
   --headscale-config PATH   headscale config (default: /etc/headscale/config.yaml)
   --dns-records PATH        host path of headscale's dns.extra_records_path file
@@ -33,21 +38,24 @@ usage: ./install.sh [options]
   --install-deps            install missing OS/Go packages with the host package manager
   -h, --help                show this help
 
-Without --binary, --build or --version, a prebuilt headscale-panel in this
-directory is used when present; otherwise the latest GitHub release binary is
-downloaded, its SHA-256 checksum verified and installed. Without
---tls-cert/--tls-key a self-signed certificate for --hostname is generated
-under /etc/headscale-panel/tls. Re-running the installer keeps the existing
-hidden path, TLS paths, headscale config, DNS records path, timeout and admin
-account. External TLS keys must be readable by headscale-panel. The preflight
-runs before any file or service is changed; missing tools are reported with a
-ready-to-copy package command.
+Without --path a random 32-hex hidden path is generated on the first install,
+and re-running keeps the existing one. Without --binary, --build or --version,
+a prebuilt headscale-panel in this directory is used when present; otherwise
+the latest GitHub release binary is downloaded, its SHA-256 checksum verified
+and installed. Without --tls-cert/--tls-key a self-signed certificate for
+--hostname is generated under /etc/headscale-panel/tls. Re-running the
+installer keeps the existing hidden path (unless --path is given), TLS paths,
+headscale config, DNS records path, timeout and admin account. External TLS
+keys must be readable by headscale-panel. The preflight runs before any file or
+service is changed; missing tools are reported with a ready-to-copy package
+command.
 EOF
 }
 
 src_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 prefix=
 listen=
+hidden_path=
 headscale_bin=
 headscale_config=
 dns_records=
@@ -66,6 +74,11 @@ while (($#)); do
 	--listen)
 		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--listen needs an address"
 		listen=$2
+		shift
+		;;
+	--path)
+		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--path needs a hidden path prefix"
+		hidden_path=$2
 		shift
 		;;
 	--headscale-bin)
@@ -140,6 +153,9 @@ fi
 if ((build_from_source)) && [[ -n $release_version ]]; then
 	die "--build cannot be combined with --version"
 fi
+if [[ -n $hidden_path ]] && ! validate_path "$hidden_path"; then
+	die "invalid --path $hidden_path: use / plus 16-128 letters, digits, _ or - in one segment"
+fi
 if [[ -n $binary ]]; then
 	[[ -x $binary ]] || die "binary not executable: $binary"
 	binary_source=binary
@@ -167,6 +183,9 @@ read_env() {
 	fi
 }
 existing_path=$(read_env HP_PATH)
+if [[ -z $hidden_path && -n $existing_path ]] && ! validate_path "$existing_path"; then
+	die "existing HP_PATH in $env_file is invalid ($existing_path); pass --path with a valid prefix"
+fi
 existing_listen=$(read_env HP_LISTEN)
 existing_dns_records=$(read_env HP_DNS_RECORDS_PATH)
 existing_hs_bin=$(read_env HP_HEADSCALE_BIN)
@@ -430,7 +449,7 @@ download)
 esac
 [[ -x $binary ]] || die "binary not executable: $binary"
 
-secret_path=$existing_path
+secret_path=${hidden_path:-$existing_path}
 if [[ -z $secret_path ]]; then
 	secret_path="/$(openssl rand -hex 16)"
 fi
