@@ -10,7 +10,7 @@ embedded; TLS is terminated by the panel itself and nothing exists outside one
 hidden path prefix. It runs as the unprivileged `headscale-panel` user and
 invokes the local `headscale` CLI over its Unix socket with separate argv
 entries. No shell, Node runtime, container or database is involved, and the only
-state is the admin password hash and login name in a 0700 directory.
+persistent state is the admin password hash and login name in a 0700 directory.
 
 <p align="center">
   <img src="screenshot.png" alt="Headscale Panel: light overview with the Headscale sidebar, summary cards and attention card"/>
@@ -42,8 +42,10 @@ cards and 28px dialogs. The palette is a Tailscale-like two-tone scheme: black
 surfaces with a white primary in dark mode, white surfaces with a black primary
 in light mode; status colours stay semantic. In light mode cards are light grey
 on white, fields are white with a visible hairline, dialogs and menus are white,
-and the active nav item and tab are a black pill with white text. The login page
-follows the system preference or the stored panel theme. The Material 3 layer is
+and the active nav item and tab are a black pill with white text. The sidebar
+icon and favicon switch to a light-tile variant in dark mode so the tile edge
+stays visible, and the login page follows the system preference or the stored
+panel theme. The Material 3 layer is
 a token and component override near the end of the base stylesheet from
 `amneziawg-ui`, followed by a small light-mode clarity layer. The page set
 follows headplane.
@@ -120,7 +122,8 @@ from the config are shown read-only below the file records when both exist.
 Names must be DNS labels, values must match the family, duplicate name+type
 pairs are rejected. The installer prints the `chgrp`/`chmod 0660` command when
 the records file is not writable by `headscale-panel`; `--dns-records PATH` sets
-the host path explicitly, and the systemd unit grants write access to that path.
+the host path explicitly, and the systemd unit grants write access to that path
+when the file is writable at install time.
 
 ### Auth keys
 
@@ -135,8 +138,9 @@ Admin username change (confirmed with the current password), admin password
 change, TLS certificate details (subject, issuer, names, expiry with a days-left
 badge, self-signed flag) with a **Reload certificate** button, and the panel
 facts: admin user, hidden path with a copy button, panel and Headscale versions,
-and the connection state (`Local headscale CLI` or the CLI error). Changing the
-username or password signs every session out.
+and the connection state (`Local headscale CLI` or `headscale CLI failed`, with
+the CLI error in the Headscale version row). Changing the username or password
+signs every session out.
 
 
 ## Architecture
@@ -192,7 +196,7 @@ Requirements: Go 1.26, `openssl`, Chrome and Python 3 for the browser tests.
 Headscale itself is only needed for a real run.
 
 ```sh
-go build -o headscale-panel .      # one static binary
+CGO_ENABLED=0 go build -o headscale-panel .   # one static binary
 go test ./... && go vet ./...
 bash -n install.sh update.sh uninstall.sh scripts/prune-runs.sh
 shellcheck install.sh update.sh uninstall.sh scripts/prune-runs.sh
@@ -214,8 +218,8 @@ The workflow prunes its own runs before and after the jobs, keeping the newest
 three (`scripts/prune-runs.sh 3`, needs `actions: write`).
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 `install.sh` and `update.sh` download the latest release tarball from GitHub by
@@ -250,8 +254,8 @@ Installer options:
 | `--tls-cert PATH` | generated | PEM certificate (full chain); use with `--tls-key` |
 | `--tls-key PATH` | generated | PEM private key; must be readable by `headscale-panel` |
 | `--hostname NAME` | host FQDN | Name for a generated certificate and the printed URL |
-| `--binary PATH` | latest release | Prebuilt `headscale-panel` binary; skips download and Go |
-| `--build` | off | Build from this checkout with Go 1.26 instead of downloading |
+| `--binary PATH` | bundled or latest release | Prebuilt `headscale-panel` binary; skips download and Go |
+| `--build` | off | Build from this checkout with Go 1.26+ instead of downloading |
 | `--version TAG` | latest | Download release tag `TAG` from GitHub (checksum verified) |
 | `--prefix DIR` | unset | Install under `DIR` without `useradd`/systemd (local test) |
 | `--no-systemd` | off | Write the unit but do not enable or start it |
@@ -288,8 +292,8 @@ preflight and exits 0/1, so a minimal host can be inspected before installing.
 
 What the installer does:
 
-1. Creates the `headscale-panel` system user and a 0700 state directory at
-   `/var/lib/headscale-panel`; installs the binary to
+1. Creates the `headscale-panel` system user and group and a 0700 state
+   directory at `/var/lib/headscale-panel`; installs the binary to
    `/usr/local/bin/headscale-panel`.
 2. Uses `--tls-cert`/`--tls-key`, or keeps the previous pair from `panel.env`,
    or generates a self-signed pair under `/etc/headscale-panel/tls` for
@@ -334,8 +338,9 @@ certificate without restarting.
 
 `./install.sh --prefix DIR` puts the binary, config, TLS files, state and unit
 under `DIR`, skips user creation and systemd, and prints a foreground
-`set -a; . panel.env; exec …` command. It downloads the latest release unless
-`--build` or `--binary` is given. `./uninstall.sh --prefix DIR` removes it.
+`set -a; . panel.env; exec …` command. It uses a prebuilt binary in the
+directory when present, otherwise downloads the latest release, unless `--build`
+or `--binary` is given. `./uninstall.sh --prefix DIR` removes it.
 `update.sh --prefix DIR` updates it in place.
 
 The systemd unit runs with `NoNewPrivileges`, an empty capability set,
@@ -343,7 +348,8 @@ The systemd unit runs with `NoNewPrivileges`, an empty capability set,
 `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectControlGroups`,
 `RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX`, `RestrictNamespaces`,
 `LockPersonality`, `MemoryDenyWriteExecute`, and `ReadWritePaths` limited to
-the state directory plus the extra-records file when one is configured.
+the state directory plus the extra-records file when one is configured and
+writable.
 
 ## First start and login
 
@@ -437,7 +443,7 @@ The service user needs exactly what the CLI needs:
 - **Extra records write access.** When `dns.extra_records_path` is configured,
   the service user needs write access to that file (for example
   `chgrp headscale-panel <file> && chmod 0660 <file>`). The systemd unit also
-  adds that file to `ReadWritePaths`.
+  adds that file to `ReadWritePaths` when the installer finds it writable.
 
 The installer never edits Headscale's configuration and never restarts
 Headscale.
@@ -575,14 +581,13 @@ every session out.
 ### Go tests
 
 The unit and HTTP tests build the Fiber app with a fake `headscale` script and
-cover: empty 404 outside the hidden path, setup token and login flow, cookie
-scope and flags, session expiry, password-change invalidation, CSRF refusal,
-validation rejection (including display name, email and user rename), argv
-construction, `users create`/`users rename` flags, policy check-before-set, an
-empty database policy reported as `acl policy not found`, DNS status/save
-validation/read-only handling, machine registration URL/key normalisation and
-argv, username change, TLS reload and meta fields, error extraction and
-timeouts.
+cover: empty 404 outside the hidden path, setup token and login flow, session
+expiry, password-change invalidation, CSRF refusal, validation rejection
+(including display name, email and user rename), argv construction,
+`users create`/`users rename` flags, policy check-before-set, an empty database
+policy reported as `acl policy not found`, DNS status/save validation/read-only
+handling, machine registration URL/key normalisation and argv, username change,
+TLS reload and meta fields, error extraction and timeouts.
 
 ```sh
 go test ./...
@@ -596,14 +601,16 @@ gofumpt -l .
 The `e2e` directory is a separate Go module so playwright-go stays out of the
 root `go.mod`. Its `TestMain` builds the panel, generates a certificate, starts
 the real binary with a temp state directory and a stateful Python fake
-Headscale, and drives Chrome at 1500×950 and 390×844. The suite covers setup,
-login, every page and dialog; sidebar navigation and mobile drawer; machine
-rename/tags/routes/registration/delete; user create/rename/delete; ACL rule and
-group editing with preview/save; DNS record add and rejected invalid value;
-auth-key create/delete; certificate reload; dialog fit; no horizontal overflow;
-and theme display in light and dark on desktop, phone and the login page
-(computed colours, contrast, field/card separation, localStorage persistence,
-and CSP-enabled login boot). Browser console and page errors fail the test.
+Headscale, and drives Chrome at 1500×950 and 390×844. The suite covers setup
+and login, sidebar navigation and the mobile drawer, machine filter/detail/
+rename/tags/approved routes/registration/delete, user create/rename/delete,
+access-control rule and group editing with preview/save and file formatting,
+DNS settings/record add/rejected invalid value, auth-key create/delete,
+certificate reload, dialog fit, no horizontal overflow, and theme display in
+light and dark on desktop, phone and the login page (computed colours,
+contrast, field/card separation, dark cancel-button separation, neutral badges,
+icon/favicon variants, localStorage persistence, and CSP-enabled login boot).
+Browser console and page errors fail the test.
 
 ```sh
 cd e2e && go test -v ./...
@@ -732,8 +739,8 @@ when the network matters, and treat TLS SNI/certificate transparency as public.
 `sudo ./uninstall.sh` stops and disables the service, removes
 `/usr/local/bin/headscale-panel`, the unit, `/etc/headscale-panel` (including
 generated TLS files) and `/var/lib/headscale-panel` (the admin hash), then
-deletes the `headscale-panel` system user and group. `--keep-state` keeps the state
-directory. `--prefix DIR` removes a test install under `DIR`.
+deletes the `headscale-panel` system user and group. `--keep-state` keeps the
+state directory. `--prefix DIR` removes a test install under `DIR`.
 
 What is left behind: Headscale, its configuration, database and keys, and the
 Headscale group membership entries for other users are untouched. The

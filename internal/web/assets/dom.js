@@ -27,36 +27,23 @@ export function el(tag, props, ...children) {
 	return node;
 }
 
-// ICONS is the drawn set. M3's own glyphs, in the 24-point box Material draws
-// them in, so a button keeps the size it would have had in the canvas.
+// ICONS is the drawn set: Material 3 glyphs in the 24-point box, so a button
+// keeps its intrinsic 24px icon size.
 const ICONS = {
 	server: "M4 5h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm0 9h16a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM6 8h2V7H6v1zm0 9h2v-1H6v1z",
-	download: "M12 3l4 4h-3v7h-2V7H8l4-4zM5 18h14v2H5v-2z",
-	upload: "M12 21l-4-4h3v-7h2v7h3l-4 4zM5 4h14v2H5V4z",
-	play: "M8 5l11 7-11 7V5z",
-	stop: "M6 6h12v12H6z",
 	add: "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5z",
 	more: "M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
 	close: "M18.3 5.7L12 12l6.3 6.3-1.4 1.4L10.6 13 4.3 19.3 2.9 17.9 9.2 12 2.9 5.7 4.3 4.3 10.6 10.6l6.3-6.3z",
 	copy: "M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z",
-	qr: "M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm8 0h2v-2h-2v2zm4-2h2v2h-2v-2zm-4 6h2v-2h-2v2zm4 0h2v-2h-2v2zm0-4h2v2h-2v-2z",
 	edit: "M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
 	delete: "M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
 	refresh: "M17.65 6.35A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.76-4.24L13 11h7V4l-2.35 2.35z",
-	archive: "M20 3H4v3h16V3zM4 8v12a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V8H4zm5 3h6v2H9v-2z",
-	health: "M3 11h4l2-5 4 12 2-7h6v2h-4.5l-3 10-4-12-1 4H3v-2z",
-	bell: "M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-4.5-5.8V5a1.5 1.5 0 0 0-3 0v.2A6 6 0 0 0 6 11v5l-2 2v1h16v-1l-2-2z",
-	"chevron-up": "M12 8l6 6-1.4 1.4L12 10.8 7.4 15.4 6 14l6-6z",
-	"chevron-down": "M12 16l-6-6 1.4-1.4L12 13.2l4.6-4.6L18 10l-6 6z",
 	info: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z",
 	users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm7 0a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM2 20c0-3.3 3.1-6 7-6s7 2.7 7 6H2zm15.5 0c-.2-2-1.2-3.7-2.7-4.8.9-.2 1.8-.2 2.7 0 3.4.6 6 2.6 6 4.8h-6z",
 	gauge: "M12 4a8 8 0 0 1 8 8h-2a6 6 0 1 0-6 6v2a8 8 0 0 1 0-16zm-1 7.3l3.2-3.2 1.4 1.4-3.2 3.2a1.6 1.6 0 1 1-1.4-1.4z",
-	activity: "M3 13h3l2-6 4 12 2.5-8H21v2h-4.6l-3 9.5L9.5 11 8 17H3v-4z",
 	shield: "M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3zm0 2.2L6 6.4V11c0 3.8 2.5 7.3 6 8.7 3.5-1.4 6-4.9 6-8.7V6.4l-6-2.2z",
 	key: "M12.6 10.4a5 5 0 1 0-1.4 1.4L13 13.6l2-2 1.5 1.5 1.5-1.5-1.5-1.5 2-2L17 6.6l-4.4 3.8zM7 11a3 3 0 1 1 0-6 3 3 0 0 1 0 6z",
 	globe: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-2.6a13 13 0 0 0-1.2-3.2A8 8 0 0 1 18.9 8zM12 4c.8 1 1.5 2.4 1.9 4h-3.8c.4-1.6 1.1-3 1.9-4zM4.3 14a8 8 0 0 1 0-4h2.9a19 19 0 0 0 0 4H4.3zm.8 2h2.6c.3 1.2.7 2.3 1.2 3.2A8 8 0 0 1 5.1 16zm2.6-8H5.1a8 8 0 0 1 3.8-3.2A13 13 0 0 0 7.7 8zM12 20c-.8-1-1.5-2.4-1.9-4h3.8c-.4 1.6-1.1 3-1.9 4zm2.3-6H9.7a17 17 0 0 1 0-4h4.6a17 17 0 0 1 0 4zm.5 5.2c.5-.9.9-2 1.2-3.2h2.6a8 8 0 0 1-3.8 3.2zM16.9 14a19 19 0 0 0 0-4h2.9a8 8 0 0 1 0 4h-2.9z",
-
-	warning: "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z",
 	check: "M9 16.2L4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2z",
 	logout: "M17 8l-1.41 1.41L17.17 11H9v2h8.17l-1.58 1.58L17 16l4-4-4-4zM5 5h7V3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h7v-2H5V5z",
 	settings: "M19.14 12.94a7.14 7.14 0 0 0 0-1.88l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.5.42l-.36 2.54c-.58.24-1.12.55-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.14 7.14 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32c.13.22.39.31.6.22l2.39-.96c.5.39 1.04.7 1.62.94l.36 2.54c.04.24.25.42.5.42h3.84c.25 0 .46-.18.5-.42l.36-2.54a7.03 7.03 0 0 0 1.62-.94l2.39.96c.21.09.47 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z",
@@ -111,12 +98,12 @@ const open = [];
 // dialog puts a modal on the page: a title, a body, an action row, and the
 // three ways out every dialog has - the close button, Escape, and a click on
 // the scrim.
-export function dialog({ title, body, actions, wide = false, onClose }) {
+export function dialog({ title, body, actions, onClose }) {
 	const previous = document.activeElement;
 	const closeButton = iconButton("close", t("Close"), () => close());
 
 	const box = el("div", {
-		class: wide ? "dialog wide" : "dialog",
+		class: "dialog",
 		role: "dialog",
 		"aria-modal": "true",
 		"aria-labelledby": "dialog-title",

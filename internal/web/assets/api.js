@@ -7,7 +7,7 @@ const BASE = document.documentElement.dataset.base || "";
 const CSRF_COOKIE = "hp_csrf";
 const CSRF_HEADER = "X-CSRF-Token";
 
-export class ApiError extends Error {
+class ApiError extends Error {
 	constructor(message, status) {
 		super(message);
 		this.name = "ApiError";

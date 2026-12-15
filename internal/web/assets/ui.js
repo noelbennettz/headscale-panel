@@ -32,8 +32,8 @@ export function field(labelText, input, hint = "") {
 	);
 }
 
-export function textInput({ value = "", placeholder = "", type = "text", id = "" } = {}) {
-	return el("input", { type, value, placeholder, id, autocomplete: "off", spellcheck: "false" });
+export function textInput({ value = "", placeholder = "", type = "text" } = {}) {
+	return el("input", { type, value, placeholder, autocomplete: "off", spellcheck: "false" });
 }
 
 export function textArea({ value = "", rows = 18, placeholder = "" } = {}) {

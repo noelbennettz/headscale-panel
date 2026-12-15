@@ -4,7 +4,7 @@ import { t } from "./i18n.js";
 import { api } from "./api.js";
 import { field, textInput, select } from "./ui.js";
 
-export function saveRecords(records) {
+function saveRecords(records) {
 	return api("/dns/records", { method: "PUT", body: { records } });
 }
 

@@ -11,7 +11,7 @@ import {
 	nodeTagsDialog,
 } from "./node-dialogs.js";
 
-export function nodeRoutesDialog(app, node) {
+function nodeRoutesDialog(app, node) {
 	const all = [...new Set([...node.available_routes, ...node.approved_routes])].sort();
 	let handle;
 	if (all.length === 0) {
@@ -53,7 +53,7 @@ export function nodeRoutesDialog(app, node) {
 	});
 }
 
-export async function nodeDelete(app, node) {
+async function nodeDelete(app, node) {
 	const ok = await confirm(t("Delete machine {{.Name}}?", { Name: node.name }),
 		t("This removes the machine and its keys from headscale. It cannot be undone."), { ok: t("Delete") });
 	if (!ok) return;
@@ -66,7 +66,7 @@ export async function nodeDelete(app, node) {
 	}
 }
 
-export async function nodeLogoutNow(app, node) {
+async function nodeLogoutNow(app, node) {
 	const ok = await confirm(t("Log out {{.Name}}?", { Name: node.name }),
 		t("The machine has to re-authenticate before it can rejoin."), { ok: t("Log out") });
 	if (!ok) return;
@@ -79,7 +79,7 @@ export async function nodeLogoutNow(app, node) {
 	}
 }
 
-export async function nodeDisableExpiry(app, node) {
+async function nodeDisableExpiry(app, node) {
 	try {
 		await api(`/nodes/${node.id}/expire`, { method: "POST", body: { mode: "disable" } });
 		snack(t("Expiry disabled."));

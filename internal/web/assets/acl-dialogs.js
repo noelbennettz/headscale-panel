@@ -11,7 +11,7 @@ export function splitList(value) {
 		.filter(Boolean);
 }
 
-export function ensureDestinationPort(value) {
+function ensureDestinationPort(value) {
 	if (!value.includes(":")) return `${value}:*`;
 	const last = value.slice(value.lastIndexOf(":") + 1);
 	if (last === "" || /^(\*|\d+(-\d+)?|\d+(,\d+)*)$/.test(last)) return value;

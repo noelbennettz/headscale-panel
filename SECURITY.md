@@ -27,15 +27,15 @@ no per-role access control.
 - **First start.** With no stored hash the panel mints a one-time setup token,
   prints it once to the service log, and serves only the setup page for an hour
   until a password is chosen. Restarting prints a new token.
-- **CSRF.** Every write needs a double-submit token; login and setup forms
-  carry it as a hidden field, API calls as `X-CSRF-Token`.
+- **CSRF.** API writes need a double-submit token in `X-CSRF-Token`; login and
+  setup forms carry it as a hidden field.
 - **Login throttling.** Five failed attempts from one address lock it out for
   five minutes. Hash verification is constant-time.
 - **TLS.** The panel requires a certificate and key and has no plain-HTTP mode.
-  It does not listen on port 80. `SIGHUP` and the Settings reload action load
-  the pair again; a bad pair keeps the old one. An external private key must be
-  readable by the `headscale-panel` service user; the installer checks this on
-  a host install.
+  It does not open port 80 by default. `SIGHUP` and the Settings reload action
+  load the pair again; a bad pair keeps the old one. An external private key
+  must be readable by the `headscale-panel` service user; the installer checks
+  this on a host install.
 
 ## The hidden path is not authentication
 

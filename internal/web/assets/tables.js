@@ -1,22 +1,17 @@
 // The one data table the panel draws all of its lists with: a card with a
-// toolbar over it, sortable column headings, a row that can be a link, and a
-// body that can be redrawn on its own - which is what keeps the filter field
-// from losing the cursor every time a poll lands.
+// toolbar over it, sortable column headings and a row that can be a link.
 
 import { el, icon } from "./dom.js";
 import { t } from "./i18n.js";
 
 // createTable draws a table and keeps the two pieces of state a list has: the
-// filter text and the column it is sorted by. update replaces the rows without
-// touching the toolbar, which is the only way the field keeps its focus.
+// filter text and the column it is sorted by.
 export function createTable({
 	columns,
 	rows = [],
-	title = "",
 	searchable = true,
 	searchPlaceholder = "Filter",
 	empty = "Nothing yet.",
-	emptyNode = null,
 	rowMenu = null,
 	onRowClick = null,
 	filter = (row) => true,
@@ -24,7 +19,7 @@ export function createTable({
 	initialSort = "",
 }) {
 	const state = { query: "", key: initialSort, dir: "asc" };
-	let data = rows;
+	const data = rows;
 
 	const body = el("tbody");
 	const table = el("table", { class: "data" }, el("thead"), body);
@@ -43,9 +38,6 @@ export function createTable({
 	const toolbar = el("div", { class: "toolbar" }, search, el("span", { class: "right" }, count));
 
 	const card = el("div", { class: "card" });
-	if (title) {
-		card.append(el("div", { class: "card-head" }, el("h3", { text: title }), el("div", { class: "right" })));
-	}
 	card.append(toolbar, el("div", { class: "table-wrap" }, table));
 
 	paintHead();
@@ -58,7 +50,7 @@ export function createTable({
 		for (const column of columns) {
 			const canSort = sortable && column.sortValue;
 			const th = el("th", {
-				class: `${column.num ? "num" : ""} ${column.hide ? "col-hide" : ""} ${canSort ? "sortable" : ""}`.trim(),
+				class: `${column.num ? "num" : ""} ${canSort ? "sortable" : ""}`.trim(),
 			});
 			th.append(el("span", { text: t(column.label) }));
 			if (canSort) {
@@ -83,7 +75,7 @@ export function createTable({
 	}
 
 	// paint redraws the body from data, filtered and sorted. It is called on its
-	// own for a filter or a sort, and with new rows by update.
+	// own for a filter or a sort.
 	function paint() {
 		const visible = data.filter((row) => {
 			if (!state.query) return true;
@@ -106,7 +98,7 @@ export function createTable({
 		body.replaceChildren();
 		if (visible.length === 0) {
 			body.append(el("tr", {}, el("td", { colspan: String(columns.length + 1) },
-				emptyNode || el("p", { class: "muted empty-cell", text: t(empty) }),
+				el("p", { class: "muted empty-cell", text: t(empty) }),
 			)));
 		}
 
@@ -122,7 +114,7 @@ export function createTable({
 				});
 			}
 			for (const column of columns) {
-				const td = el("td", { class: `${column.num ? "num" : ""} ${column.hide ? "col-hide" : ""}`.trim() });
+				const td = el("td", { class: column.num ? "num" : "" });
 				const value = column.render ? column.render(row) : row[column.key];
 				if (value instanceof Node) {
 					td.append(value);
@@ -153,14 +145,7 @@ export function createTable({
 		return button;
 	}
 
-	return {
-		el: card,
-		update(next) {
-			data = next;
-			paint();
-		},
-		search,
-	};
+	return { el: card };
 }
 
 // badge is one state word, in the tone the state deserves.

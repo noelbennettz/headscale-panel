@@ -13,8 +13,9 @@ whole application lives under one hidden path prefix.
 
 The panel runs as an unprivileged service user and calls the local `headscale`
 CLI over its Unix socket with separate argv entries. No shell, Node runtime,
-container or database is involved; the only state is the admin password's
-argon2id hash and login name in a root-only state directory. Its pages follow
+container or database is involved; the only persistent state is the admin
+password's argon2id hash and login name in a service-owned 0700 state directory.
+Its pages follow
 headplane: Overview, Machines (registration, tags, routes, expiry), Users,
 Access control (structured rules and groups, diff preview, HuJSON editor), DNS
 (settings and extra records), Auth keys and Settings. The look follows Material
@@ -62,7 +63,7 @@ sudo ./install.sh --hostname panel.example.com
 
 If the preflight names missing OS packages, either run the printed package
 command or let the installer do it with `sudo ./install.sh --install-deps
---hostname panel.example.com`. Pin a version with `--version v0.1.0`; `--build`
+--hostname panel.example.com`. Pin a version with `--version v0.2.0`; `--build`
 builds the checkout with Go 1.26 instead of downloading a release.
 
 ### From a release (no Go needed)
@@ -88,11 +89,11 @@ verifies `checksums.txt` and installs that binary. To update a host install,
 
 ### Install on the host
 
-The installer creates the `headscale-panel` system user, adds it to the group
-that owns Headscale's config and socket, checks that the CLI works as that user,
-writes `/etc/headscale-panel/panel.env` and the systemd unit, starts the service
-and prints the URL and the one-time setup link. For a real certificate pass it
-explicitly (the key must be readable by `headscale-panel`):
+The installer creates the `headscale-panel` system user and group, adds the user
+to the group that owns Headscale's config and socket, checks that the CLI works
+as that user, writes `/etc/headscale-panel/panel.env` and the systemd unit,
+starts the service and prints the URL and the one-time setup link. For a real
+certificate pass it explicitly (the key must be readable by `headscale-panel`):
 
 ```sh
 sudo ./install.sh --hostname panel.example.com \

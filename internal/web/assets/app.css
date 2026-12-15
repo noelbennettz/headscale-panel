@@ -481,7 +481,6 @@ input::placeholder { color: var(--fg-dim); }
 	flex-direction: column;
 	max-height: calc(100dvh - 2 * var(--space-5));
 }
-.dialog.wide { width: min(860px, 100%); }
 .dialog-head {
 	display: flex;
 	align-items: center;
@@ -516,16 +515,6 @@ pre {
 	overflow: auto;
 	user-select: text;
 }
-img.qr {
-	display: block;
-	width: 240px;
-	height: 240px;
-	background: #fff;
-	padding: 8px;
-	border-radius: var(--radius-sm);
-	margin: 0 auto;
-}
-
 /* ── Menu ────────────────────────────────────────────────────────────────── */
 
 .menu {
@@ -649,7 +638,6 @@ img.qr {
 }
 
 @media (max-width: 640px) {
-	table.data th.col-hide, table.data td.col-hide { display: none; }
 	table.data th, table.data td { padding: var(--space-2) var(--space-3); }
 	.table-wrap { -webkit-overflow-scrolling: touch; }
 	/* Two figures to a row: four cards stacked is a screen of scrolling before
@@ -659,8 +647,8 @@ img.qr {
 	.stat .value { font-size: 19px; }
 	/* A sheet, not a page: the head and the footer stay put and the body
 	   scrolls. Without the cap the dialog grows past the screen and its
-	   buttons sit below the fold, which is what makes a long form (the client
-	   editor with the signature packets open) unusable on a phone. */
+	   buttons sit below the fold, which makes a long form unusable on a
+	   phone. */
 	.dialog { max-height: calc(100dvh - 2 * var(--space-2)); }
 	.backdrop { padding: var(--space-2); }
 	/* A thumb is not a cursor: every target grows to a size a finger can hit. */
