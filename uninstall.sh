@@ -68,6 +68,9 @@ if [[ -z $prefix ]]; then
 	if id -u headscale-panel >/dev/null 2>&1; then
 		userdel headscale-panel >/dev/null 2>&1 || true
 	fi
+	if command -v groupdel >/dev/null 2>&1 && getent group headscale-panel >/dev/null 2>&1; then
+		groupdel headscale-panel >/dev/null 2>&1 || true
+	fi
 fi
 
 printf 'headscale-panel removed (headscale itself was not touched)\n'

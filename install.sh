@@ -4,7 +4,8 @@
 # The installer creates a service user, writes a small environment file,
 # generates a self-signed TLS certificate when none is given, installs the
 # systemd unit and prints the one-time setup link. It never edits headscale's
-# own configuration.
+# own configuration. By default it uses the prebuilt binary in this directory
+# or downloads the latest GitHub release binary (checksum verified).
 set -euo pipefail
 
 die() {
@@ -24,18 +25,23 @@ usage: ./install.sh [options]
   --tls-key PATH            TLS private key
   --hostname NAME           hostname for a generated certificate and the printed URL
   --binary PATH             prebuilt headscale-panel binary
+  --build                   build the panel from this checkout (needs Go 1.26)
+  --version TAG             download release TAG from GitHub (default: latest)
   --prefix DIR              install under DIR without useradd/systemctl (local test)
   --no-systemd              write the unit but do not enable or start it
   --check                   check dependencies and host readiness, then exit
   --install-deps            install missing OS/Go packages with the host package manager
   -h, --help                show this help
 
-Without --tls-cert/--tls-key a self-signed certificate for --hostname is
-generated under /etc/headscale-panel/tls. Re-running the installer keeps the
-existing hidden path, TLS paths, headscale config, DNS records path, timeout
-and admin account. External TLS keys must be readable by headscale-panel.
-The preflight runs before any file or service is changed; missing tools are
-reported with a ready-to-copy package command.
+Without --binary, --build or --version, a prebuilt headscale-panel in this
+directory is used when present; otherwise the latest GitHub release binary is
+downloaded, its SHA-256 checksum verified and installed. Without
+--tls-cert/--tls-key a self-signed certificate for --hostname is generated
+under /etc/headscale-panel/tls. Re-running the installer keeps the existing
+hidden path, TLS paths, headscale config, DNS records path, timeout and admin
+account. External TLS keys must be readable by headscale-panel. The preflight
+runs before any file or service is changed; missing tools are reported with a
+ready-to-copy package command.
 EOF
 }
 
@@ -49,6 +55,8 @@ tls_cert=
 tls_key=
 hostname=$(hostname -f 2>/dev/null || hostname 2>/dev/null || echo localhost)
 binary=
+release_version=
+build_from_source=0
 no_systemd=0
 check_only=0
 install_deps=0
@@ -95,6 +103,12 @@ while (($#)); do
 		binary=$2
 		shift
 		;;
+	--build) build_from_source=1 ;;
+	--version)
+		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--version needs a release tag"
+		release_version=$2
+		shift
+		;;
 	--prefix)
 		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--prefix needs a directory"
 		prefix=$2
@@ -119,6 +133,26 @@ if ((install_deps)) && [[ $(id -u) -ne 0 ]]; then
 	die "--install-deps needs root (run with sudo, or install the packages yourself)"
 fi
 [[ -n $hostname ]] || hostname=localhost
+
+if [[ -n $binary && ($build_from_source -eq 1 || -n $release_version) ]]; then
+	die "--binary cannot be combined with --build or --version"
+fi
+if ((build_from_source)) && [[ -n $release_version ]]; then
+	die "--build cannot be combined with --version"
+fi
+if [[ -n $binary ]]; then
+	[[ -x $binary ]] || die "binary not executable: $binary"
+	binary_source=binary
+elif ((build_from_source)); then
+	binary_source=build
+elif [[ -n $release_version ]]; then
+	binary_source=download
+elif [[ -f $src_dir/headscale-panel && -x $src_dir/headscale-panel ]]; then
+	binary=$src_dir/headscale-panel
+	binary_source=local
+else
+	binary_source=download
+fi
 
 bin_path=${prefix}/usr/local/bin/headscale-panel
 etc_dir=${prefix}/etc/headscale-panel
@@ -160,7 +194,7 @@ pkg_for() {
 	case $1 in
 	openssl) printf 'openssl\n' ;;
 	systemctl | journalctl) printf 'systemd\n' ;;
-	useradd | usermod)
+	useradd | usermod | groupadd)
 		case ${pm:-} in
 		apt-get) printf 'passwd\n' ;;
 		apk) printf 'shadow\n' ;;
@@ -168,8 +202,12 @@ pkg_for() {
 		esac
 		;;
 	runuser) printf 'util-linux\n' ;;
-	install | stat | chgrp | chmod | mktemp | dirname | head | id) printf 'coreutils\n' ;;
+	install | stat | chgrp | chmod | mktemp | dirname | head | id | sha256sum | uname) printf 'coreutils\n' ;;
 	hostname) printf 'hostname\n' ;;
+	tar) printf 'tar\n' ;;
+	gzip) printf 'gzip\n' ;;
+	curl) printf 'curl\n' ;;
+	wget) printf 'wget\n' ;;
 	awk) printf 'gawk\n' ;;
 	sed) printf 'sed\n' ;;
 	grep) printf 'grep\n' ;;
@@ -220,21 +258,18 @@ install_packages() {
 # Everything that can be checked without touching the host happens here, so a
 # minimal machine fails with one clear list instead of a half-written install.
 pm=$(detect_pm)
-need_build=0
-if [[ -n $binary ]]; then
-	[[ -x $binary ]] || die "binary not executable: $binary"
-elif [[ -x $src_dir/headscale-panel ]]; then
-	binary=$src_dir/headscale-panel
-else
-	need_build=1
-fi
-
 required=(openssl install stat chgrp chmod mktemp dirname head sed awk grep id)
 if [[ -z $prefix ]]; then
-	required+=(systemctl journalctl useradd usermod runuser hostname)
+	required+=(systemctl journalctl useradd usermod groupadd runuser hostname)
 fi
-if ((need_build)); then
+if [[ $binary_source == build ]]; then
 	required+=(go)
+fi
+if [[ $binary_source == download ]]; then
+	required+=(tar gzip sha256sum uname)
+	if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+		required+=(curl)
+	fi
 fi
 missing=()
 for cmd in "${required[@]}"; do
@@ -263,10 +298,22 @@ if ((${#missing[@]})); then
 		printf 'install: missing required commands: %s\n' "${missing[*]}" >&2
 		printf 'install: install them first:\n  %s\n' "$(install_hint "${pkgs[@]}")" >&2
 		printf 'install: or rerun with: sudo ./install.sh --install-deps …\n' >&2
-		if ((need_build)); then
-			printf 'install: Go builds the panel from source; pass --binary PATH to skip Go.\n' >&2
+		if [[ $binary_source == build ]]; then
+			printf 'install: Go builds the panel from source; omit --build to download the latest release binary.\n' >&2
 		fi
 		exit 1
+	fi
+fi
+
+if [[ $binary_source == build ]] && command -v go >/dev/null 2>&1; then
+	go_version=$(go env GOVERSION 2>/dev/null || true)
+	go_version=${go_version#go}
+	go_major=${go_version%%.*}
+	go_minor=${go_version#*.}
+	go_minor=${go_minor%%[!0-9]*}
+	if [[ $go_major =~ ^[0-9]+$ && $go_minor =~ ^[0-9]+$ ]] &&
+		[[ $go_major -lt 1 || ($go_major -eq 1 && $go_minor -lt 26) ]]; then
+		die "Go 1.26 or newer is required to build from source (found go${go_version}); omit --build to download the release binary, or install Go from https://go.dev/dl/"
 	fi
 fi
 
@@ -308,18 +355,80 @@ if ((check_only)); then
 fi
 
 # ── binary ────────────────────────────────────────────────────────────────────
-tmp_build=
-if ((need_build)); then
-	tmp_build=$(mktemp -d)
-	binary=$tmp_build/headscale-panel
-	(cd "$src_dir" && go build -o "$binary" .)
-fi
+detect_downloader() {
+	if command -v curl >/dev/null 2>&1; then
+		printf 'curl\n'
+	elif command -v wget >/dev/null 2>&1; then
+		printf 'wget\n'
+	else
+		return 1
+	fi
+}
+
+fetch_url() {
+	local downloader=$1 url=$2 out=$3
+	if [[ $downloader == curl ]]; then
+		curl -fsSL --retry 3 -o "$out" "$url"
+	else
+		wget -q -O "$out" "$url"
+	fi
+}
+
+download_release() {
+	local arch dl tag asset base api_file
+	case $(uname -m) in
+	x86_64 | amd64) arch=amd64 ;;
+	aarch64 | arm64) arch=arm64 ;;
+	*) die "unsupported architecture $(uname -m); releases provide linux/amd64 and linux/arm64" ;;
+	esac
+	dl=$(detect_downloader) ||
+		die "curl or wget is needed to download a release; install one, pass --binary PATH or use --build"
+	tag=$release_version
+	if [[ -z $tag || $tag == latest ]]; then
+		api_file=$work_dir/release.json
+		fetch_url "$dl" "https://api.github.com/repos/noelbennettz/headscale-panel/releases/latest" "$api_file" ||
+			die "could not query the latest release; pass --version TAG, --binary PATH or --build"
+		tag=$(sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' "$api_file" | head -1)
+		[[ -n $tag ]] || die "could not read the latest release tag; pass --version TAG"
+	fi
+	[[ $tag =~ ^[A-Za-z0-9._-]+$ ]] || die "invalid release version: $tag"
+	asset="headscale-panel_${tag}_linux_${arch}.tar.gz"
+	base="https://github.com/noelbennettz/headscale-panel/releases/download/${tag}"
+	printf 'install: downloading %s (%s)\n' "$asset" "$tag" >&2
+	fetch_url "$dl" "$base/$asset" "$work_dir/$asset" ||
+		die "download failed: $base/$asset"
+	fetch_url "$dl" "$base/checksums.txt" "$work_dir/checksums.txt" ||
+		die "download failed: $base/checksums.txt"
+	awk -v f="$asset" 'NF == 2 && $2 == f { print }' "$work_dir/checksums.txt" >"$work_dir/$asset.sha256"
+	[[ -s $work_dir/$asset.sha256 ]] || die "checksums.txt has no entry for $asset"
+	(cd "$work_dir" && sha256sum -c "$asset.sha256" >/dev/null) ||
+		die "checksum verification failed for $asset"
+	tar -xzf "$work_dir/$asset" -C "$work_dir"
+	binary=$work_dir/headscale-panel_${tag}_linux_${arch}/headscale-panel
+	[[ -x $binary ]] || die "release archive $asset did not contain headscale-panel"
+}
+
+work_dir=
 cleanup() {
-	if [[ -n $tmp_build ]]; then
-		rm -rf "$tmp_build"
+	if [[ -n $work_dir ]]; then
+		rm -rf "$work_dir"
 	fi
 }
 trap cleanup EXIT
+
+case $binary_source in
+build)
+	work_dir=$(mktemp -d)
+	binary=$work_dir/headscale-panel
+	printf 'install: building from source\n' >&2
+	(cd "$src_dir" && go build -o "$binary" .)
+	;;
+download)
+	work_dir=$(mktemp -d)
+	download_release
+	;;
+esac
+[[ -x $binary ]] || die "binary not executable: $binary"
 
 secret_path=$existing_path
 if [[ -z $secret_path ]]; then
@@ -330,9 +439,12 @@ fi
 service_user=$(id -un)
 if [[ -z $prefix ]]; then
 	service_user=headscale-panel
+	groupadd --system --force "$service_user" ||
+		die "could not create system group $service_user"
 	if ! id -u "$service_user" >/dev/null 2>&1; then
-		useradd --system --home-dir "$state_dir" --no-create-home \
-			--shell /usr/sbin/nologin "$service_user"
+		useradd --system --gid "$service_user" --home-dir "$state_dir" --no-create-home \
+			--shell /usr/sbin/nologin "$service_user" ||
+			die "could not create system user $service_user"
 	fi
 fi
 

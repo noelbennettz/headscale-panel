@@ -10,6 +10,26 @@ permissions:
   contents: write
 
 jobs:
+  # Keep the three newest runs of *this* workflow, at the start and at the end
+  # of every run. Built-in token only: no PAT, no secret and no cache key is
+  # referenced. 'actions: write' is what deleting a run needs; a failed
+  # deletion only warns and the job stays green. Deleting a release run does
+  # not touch the GitHub Release itself, only that run's page and logs.
+  prune-runs-before:
+    name: Keep the three newest runs (before)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Keep the newest three runs of this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prune-runs.sh 3
+
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -109,3 +129,22 @@ jobs:
             cat dist/checksums.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # The end of the run: 'always()' runs this after the release job whatever its
+  # outcome, so the three-newest rule holds for a failed or manual run as well.
+  prune-runs-after:
+    name: Keep the three newest runs (after)
+    needs: [release]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Keep the newest three runs of this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/prune-runs.sh 3

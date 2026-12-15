@@ -43,9 +43,10 @@ This directory is its own Go module, so playwright-go stays out of the root
 - `theme_desktop_test.go`, `theme_login_test.go`, `theme_mobile_test.go` — light
   and dark display checks: body/card/field/dialog/menu/active-nav/tonal-button
   colours and contrast, light fields separated from cards, dark cancel buttons
-  separated from dialogs, neutral badges, localStorage persistence, and the
-  login page following `prefers-color-scheme` or the stored panel theme with
-  CSP enabled (proving the nonce'd theme boot script works).
+  separated from dialogs, neutral badges, the light/dark sidebar icon and
+  favicon variants, localStorage persistence, and the login page following
+  `prefers-color-scheme` or the stored panel theme with CSP enabled (proving
+  the nonce'd theme boot script works).
 
 ## Authentication
 

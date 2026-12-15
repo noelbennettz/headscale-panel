@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{.Lang}}" data-theme="dark" data-base="{{.Base}}">
+<html lang="{{.Lang}}" data-theme="dark" data-base="{{.Base}}" data-icon-light="{{.Icon}}" data-icon-dark="{{.IconDark}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,15 +7,18 @@
 <meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex, nofollow">
 <title>Headscale panel</title>
-<link rel="icon" type="image/svg+xml" href="{{.Icon}}">
+<link rel="icon" id="favicon" type="image/svg+xml" href="{{.IconDark}}">
 <link rel="stylesheet" href="{{.CSS}}">
 <script nonce="{{.Nonce}}">
 (function () {
 	try {
+		var root = document.documentElement;
 		var stored = localStorage.getItem("theme");
 		var dark = stored ? stored === "dark" : !window.matchMedia("(prefers-color-scheme: light)").matches;
-		document.documentElement.dataset.theme = dark ? "dark" : "light";
+		root.dataset.theme = dark ? "dark" : "light";
 		document.querySelector('meta[name="theme-color"]').content = dark ? "#000000" : "#ffffff";
+		var favicon = document.getElementById("favicon");
+		if (favicon) favicon.href = dark ? root.dataset.iconDark : root.dataset.iconLight;
 	} catch (e) {}
 })();
 </script>
@@ -28,7 +31,8 @@
 <div class="shell">
 	<aside class="sidebar" id="sidebar">
 		<div class="brand">
-			<img src="{{.Icon}}" alt="">
+			<img class="icon-light" src="{{.Icon}}" alt="">
+			<img class="icon-dark" src="{{.IconDark}}" alt="">
 			<b>Headscale</b>
 		</div>
 		<nav class="nav" id="nav" aria-label="Navigation"></nav>

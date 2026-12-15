@@ -94,6 +94,11 @@ export function wireTheme() {
 		} catch {}
 		const meta = document.querySelector('meta[name="theme-color"]');
 		if (meta) meta.content = next === "dark" ? "#000000" : "#ffffff";
+		const favicon = document.getElementById("favicon");
+		if (favicon) {
+			const root = document.documentElement;
+			favicon.href = next === "dark" ? root.dataset.iconDark : root.dataset.iconLight;
+		}
 	});
 }
 

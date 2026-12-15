@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Update a host install of headscale-panel in one step: build the binary from
-# this checkout (optionally git pull first), then hand it to install.sh, which
-# keeps the hidden path, TLS files and admin account and restarts the service.
+# Update a host install of headscale-panel in one step: download the latest
+# release binary (or build from this checkout, or use --binary), then hand it
+# to install.sh, which keeps the hidden path, TLS files and admin account and
+# restarts the service.
 set -euo pipefail
 
 die() {
@@ -13,29 +14,41 @@ usage() {
 	cat <<'EOF'
 usage: sudo ./update.sh [options]
 
-  --pull            run git pull --ff-only in this checkout first
-  --binary PATH     install this prebuilt binary instead of building
+  --version TAG     download and install release TAG (default: latest)
+  --build           build from this checkout instead of downloading a release
+  --pull            git pull --ff-only in this checkout first (implies --build)
+  --binary PATH     install this prebuilt binary instead of downloading or building
   --prefix DIR      update a test install under DIR
   --no-systemd      do not restart the service
   --install-deps    install missing OS/Go packages with the host package manager
   -h, --help        show this help
 
-On a host install the hidden path, TLS paths/files, headscale config and
-binary path, DNS records path, timeout and admin account are kept; only the
-binary, unit file and environment file are rewritten, then the service is
-restarted. Missing build tools are reported with a ready-to-copy package
-command; with --binary no Go toolchain is needed.
+By default the latest GitHub release binary is downloaded and its checksum
+verified; --build compiles this checkout and --pull pulls it first. On a host
+install the hidden path, TLS paths/files, headscale config and binary path,
+DNS records path, timeout and admin account are kept; only the binary, unit
+file and environment file are rewritten, then the service is restarted. Missing
+tools are reported with a ready-to-copy package command; --binary needs neither
+Go nor curl.
 EOF
 }
 
 src_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 prefix=
+release_version=
+build_from_source=0
 pull=0
 binary=
 no_systemd=0
 install_deps=0
 while (($#)); do
 	case $1 in
+	--version)
+		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--version needs a release tag"
+		release_version=$2
+		shift
+		;;
+	--build) build_from_source=1 ;;
 	--pull) pull=1 ;;
 	--binary)
 		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--binary needs a path"
@@ -64,6 +77,18 @@ fi
 if ((install_deps)) && [[ $(id -u) -ne 0 ]]; then
 	die "--install-deps needs root (run with sudo, or install the packages yourself)"
 fi
+if ((pull)) && [[ -n $binary || -n $release_version ]]; then
+	die "--pull cannot be combined with --binary or --version"
+fi
+if ((build_from_source)) && [[ -n $binary || -n $release_version ]]; then
+	die "--build cannot be combined with --binary or --version"
+fi
+if [[ -n $binary && -n $release_version ]]; then
+	die "--binary cannot be combined with --version"
+fi
+if [[ -n $binary ]]; then
+	[[ -x $binary ]] || die "binary not executable: $binary"
+fi
 
 env_file=${prefix}/etc/headscale-panel/panel.env
 bin_path=${prefix}/usr/local/bin/headscale-panel
@@ -82,7 +107,7 @@ update_pkg_for() {
 	case $1 in
 	openssl) printf 'openssl\n' ;;
 	systemctl | journalctl) printf 'systemd\n' ;;
-	useradd | usermod)
+	useradd | usermod | groupadd)
 		case $pm in
 		apt-get) printf 'passwd\n' ;;
 		apk) printf 'shadow\n' ;;
@@ -90,8 +115,12 @@ update_pkg_for() {
 		esac
 		;;
 	runuser) printf 'util-linux\n' ;;
-	install | stat | chgrp | chmod | mktemp | dirname | head | id) printf 'coreutils\n' ;;
+	install | stat | chgrp | chmod | mktemp | dirname | head | id | sha256sum | uname) printf 'coreutils\n' ;;
 	hostname) printf 'hostname\n' ;;
+	tar) printf 'tar\n' ;;
+	gzip) printf 'gzip\n' ;;
+	curl) printf 'curl\n' ;;
+	wget) printf 'wget\n' ;;
 	awk) printf 'gawk\n' ;;
 	sed) printf 'sed\n' ;;
 	grep) printf 'grep\n' ;;
@@ -138,13 +167,18 @@ update_install_packages() {
 
 update_needed=(openssl install stat chgrp chmod mktemp dirname head sed awk grep id)
 if [[ -z $prefix ]]; then
-	update_needed+=(systemctl journalctl useradd usermod runuser hostname)
+	update_needed+=(systemctl journalctl useradd usermod groupadd runuser hostname)
 fi
 if ((pull)); then
 	update_needed+=(git)
 fi
-if [[ -z $binary ]]; then
+if ((build_from_source || pull)); then
 	update_needed+=(go)
+elif [[ -z $binary ]]; then
+	update_needed+=(tar gzip sha256sum uname)
+	if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
+		update_needed+=(curl)
+	fi
 fi
 update_missing=()
 for cmd in "${update_needed[@]}"; do
@@ -174,7 +208,7 @@ if ((${#update_missing[@]})); then
 			printf 'update: install them first:\n  %s\n' "$(update_install_hint "${update_pkgs[@]}")" >&2
 		fi
 		if printf '%s\n' "${update_missing[@]}" | grep -qx go; then
-			printf 'update: use --binary PATH to update without a Go toolchain.\n' >&2
+			printf 'update: omit --build/--pull to download the latest release, or use --binary PATH.\n' >&2
 		fi
 		if printf '%s\n' "${update_missing[@]}" | grep -qx git; then
 			printf 'update: omit --pull to update without git.\n' >&2
@@ -184,29 +218,21 @@ if ((${#update_missing[@]})); then
 	fi
 fi
 
-tmp_build=
-cleanup() {
-	if [[ -n $tmp_build ]]; then
-		rm -rf "$tmp_build"
-	fi
-}
-trap cleanup EXIT
-
 if ((pull)); then
 	command -v git >/dev/null 2>&1 || die "git is not installed"
 	git -C "$src_dir" pull --ff-only || die "git pull failed; resolve it and rerun"
 fi
 
-if [[ -z $binary ]]; then
-	command -v go >/dev/null 2>&1 || die "go is not installed; pass --binary PATH or install Go"
-	tmp_build=$(mktemp -d)
-	binary=$tmp_build/headscale-panel
-	version=$(git -C "$src_dir" describe --tags --always --dirty 2>/dev/null || echo dev)
-	(cd "$src_dir" && go build -ldflags "-X headscale-panel/internal/version.Version=$version" -o "$binary" .)
+install_args=()
+if [[ -n $binary ]]; then
+	install_args+=(--binary "$binary")
+elif ((build_from_source || pull)); then
+	install_args+=(--build)
+elif [[ -n $release_version ]]; then
+	install_args+=(--version "$release_version")
+else
+	install_args+=(--version latest)
 fi
-[[ -x $binary ]] || die "binary not executable: $binary"
-
-install_args=(--binary "$binary")
 if [[ -n $prefix ]]; then
 	install_args+=(--prefix "$prefix")
 fi

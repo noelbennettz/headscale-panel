@@ -35,12 +35,16 @@ Chinese and Traditional Chinese.
   use: `unix_socket_permission: "0770"` in Headscale's `config.yaml`, with the
   config file group-readable (for example `root:headscale 0640`).
 - Root for the host install; `openssl` to generate the hidden path (and a
-  self-signed certificate when none is given); Go 1.26 to build, or a prebuilt
-  binary via `--binary`. The installer checks dependencies before changing
-  anything and prints a ready-to-copy package command when something is
-  missing; `--install-deps` can install missing OS/Go packages automatically
-  (apt-get, dnf, yum, pacman, zypper, apk). Headscale itself must already be
-  installed.
+  self-signed certificate when none is given). By default the installer
+  downloads the latest GitHub release binary and verifies its SHA-256 checksum,
+  so `curl` or `wget`, `tar`, `gzip` and `sha256sum` are needed until the
+  binary is on disk; `--binary PATH` uses a local file instead, and `--build`
+  compiles the checkout with Go 1.26. The installer checks dependencies before
+  changing anything and prints a ready-to-copy package command when something
+  is missing; `--install-deps` can install missing OS packages automatically
+  (apt-get, dnf, yum, pacman, zypper, apk). Debian and Ubuntu use the apt-get
+  path; the static release binary does not depend on the older Go package in
+  their repositories. Headscale itself must already be installed.
 - A certificate and key for a real deployment, both readable by the
   `headscale-panel` service user. Without `--tls-cert`/`--tls-key` the installer
   generates a self-signed one, which browsers warn about.
@@ -56,9 +60,10 @@ sudo ./install.sh --hostname panel.example.com --check   # optional preflight
 sudo ./install.sh --hostname panel.example.com
 ```
 
-If the preflight names missing OS/Go packages, either run the printed package
+If the preflight names missing OS packages, either run the printed package
 command or let the installer do it with `sudo ./install.sh --install-deps
---hostname panel.example.com`.
+--hostname panel.example.com`. Pin a version with `--version v0.1.0`; `--build`
+builds the checkout with Go 1.26 instead of downloading a release.
 
 ### From a release (no Go needed)
 
@@ -75,10 +80,13 @@ sudo ./install.sh --hostname panel.example.com
 ```
 
 `install.sh` finds the prebuilt `headscale-panel` binary in the extracted
-directory and skips the Go build. To update a release install, extract the new
-tarball and run `sudo ./update.sh --binary ./headscale-panel`.
+directory and uses it without downloading or building. Run from a clone with no
+prebuilt binary, the same command downloads the latest release tarball,
+verifies `checksums.txt` and installs that binary. To update a host install,
+`sudo ./update.sh` downloads the latest release; `--version TAG` pins one and
+`--binary ./headscale-panel` uses the binary from an extracted tarball.
 
-### From source
+### Install on the host
 
 The installer creates the `headscale-panel` system user, adds it to the group
 that owns Headscale's config and socket, checks that the CLI works as that user,
@@ -104,14 +112,16 @@ Check it came up:
   least 12 characters, sign in, and Overview shows the Headscale version and
   machine count.
 
-Update in one step with `sudo ./update.sh --pull`: it builds the checkout,
+Update in one step with `sudo ./update.sh`: it downloads the latest release
+binary (or `--build` compiles the checkout, with `--pull` to pull first),
 replaces the binary, unit and environment file, keeps the hidden path, TLS
 paths/files, Headscale config and binary path, DNS records path, timeout and
 admin account, and restarts the service. Remove it with `sudo ./uninstall.sh` —
 see [DOCS.md](DOCS.md#removal).
 
 For a local test without root, `./install.sh --prefix DIR` installs everything
-under `DIR` and prints the command to run the binary in the foreground.
+under `DIR` and prints the command to run the binary in the foreground; add
+`--build` to compile the checkout instead of downloading the latest release.
 
 ### Losing the admin password
 
@@ -127,8 +137,8 @@ in Settings signs every session out.
 | [DOCS.md](DOCS.md) | Features, architecture, building/running, configuration, TLS, hidden path, permissions, API, state, maintenance and backups, tests, FAQ, removal |
 | [SECURITY.md](SECURITY.md) | Security model and limits: service user, hidden path, secrets, hardening, reporting |
 | [e2e/README.md](e2e/README.md) | Desktop, mobile and light/dark browser tests with a stateful fake Headscale |
-| [install.sh](install.sh) | Host installer: service user, config, TLS, systemd unit, setup link |
-| [update.sh](update.sh) | One-step update: build or `--pull`, install, restart, keep settings |
+| [install.sh](install.sh) | Host installer: release binary by default, service user, config, TLS, systemd unit, setup link |
+| [update.sh](update.sh) | One-step update: latest release by default, `--build`/`--pull`, install, restart, keep settings |
 | [uninstall.sh](uninstall.sh) | Removes the service and its files; never touches Headscale |
 
 ## Security

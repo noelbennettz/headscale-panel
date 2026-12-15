@@ -121,21 +121,23 @@ func (p *Panel) assetURL(name string) string {
 
 func (p *Panel) render(lang, dict string) ([]byte, error) {
 	data := struct {
-		Lang  string
-		Base  string
-		Nonce string
-		CSS   string
-		JS    string
-		Icon  string
-		Dict  template.JS
+		Lang     string
+		Base     string
+		Nonce    string
+		CSS      string
+		JS       string
+		Icon     string
+		IconDark string
+		Dict     template.JS
 	}{
-		Lang:  lang,
-		Base:  p.base,
-		Nonce: p.nonce,
-		CSS:   p.assetURL("app.css"),
-		JS:    p.assetURL("app.js"),
-		Icon:  p.assetURL("icon.svg"),
-		Dict:  template.JS(dict),
+		Lang:     lang,
+		Base:     p.base,
+		Nonce:    p.nonce,
+		CSS:      p.assetURL("app.css"),
+		JS:       p.assetURL("app.js"),
+		Icon:     p.assetURL("icon.svg"),
+		IconDark: p.assetURL("icon-dark.svg"),
+		Dict:     template.JS(dict),
 	}
 	tmpl, err := template.New("page").Parse(pageHTML)
 	if err != nil {

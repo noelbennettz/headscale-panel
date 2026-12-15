@@ -247,3 +247,27 @@ func (a *appPage) expectColor(selector, property, want string) {
 		a.t.Fatalf("%s %s = %q, want %q", selector, property, got, want)
 	}
 }
+
+// expectBrandIcon checks that the sidebar and the tab icon use the variant
+// drawn for the active theme and that the visible image actually loaded.
+func (a *appPage) expectBrandIcon(theme string) {
+	a.t.Helper()
+	show, hide, file := "icon-light", "icon-dark", "icon.svg"
+	if theme == "dark" {
+		show, hide, file = "icon-dark", "icon-light", "icon-dark.svg"
+	}
+	if got := a.css(".brand img."+show, "display"); got != "block" {
+		a.t.Fatalf("%s brand icon display = %q, want block", theme, got)
+	}
+	if got := a.css(".brand img."+hide, "display"); got != "none" {
+		a.t.Fatalf("%s hidden brand icon display = %q, want none", theme, got)
+	}
+	loaded, _ := a.eval("(() => { const e = document.querySelector('.brand img." + show + "'); return !!e && e.complete && e.naturalWidth > 0; })()").(bool)
+	if !loaded {
+		a.t.Fatalf("%s brand icon did not load", theme)
+	}
+	favicon, _ := a.eval("document.getElementById('favicon').href").(string)
+	if !strings.Contains(favicon, file) {
+		a.t.Fatalf("%s favicon = %q, want %s", theme, favicon, file)
+	}
+}

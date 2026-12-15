@@ -171,16 +171,17 @@ username or password signs every session out.
 
 ```text
 main.go                     process assembly, TLS listener and signals
-install.sh                  host installer (service user, env, TLS, unit, link)
-update.sh                   rebuild/reinstall, keep settings, restart service
+install.sh                  host installer (release binary by default, user, env, TLS, unit, link)
+update.sh                   latest release by default, --build/--pull, keep settings, restart
 uninstall.sh                remove service and files; never touches Headscale
-.github/workflows/release.yml  tag-triggered tests, cross-builds and GitHub release
+scripts/prune-runs.sh       keep the newest workflow runs, called by the release workflow
+.github/workflows/release.yml  tag-triggered tests, cross-builds, GitHub release, run pruning
 internal/config/            HP_* configuration and validation
 internal/auth/              admin state, sessions, CSRF, limiter, login page
 internal/hsc/               Headscale CLI client, models, argv commands
 internal/dnsconf/           Headscale YAML DNS view and extra-records file
 internal/web/               Fiber app, handlers, embedded SPA and i18n
-  assets/                   app.css, app.js, ES modules, icon.svg
+  assets/                   app.css, app.js, ES modules, icon.svg, icon-dark.svg
   i18n/                     en.json, zh-Hans.json, zh-Hant.json
 e2e/                        separate Go module with Playwright browser tests
 ```
@@ -193,8 +194,8 @@ Headscale itself is only needed for a real run.
 ```sh
 go build -o headscale-panel .      # one static binary
 go test ./... && go vet ./...
-bash -n install.sh update.sh uninstall.sh
-shellcheck install.sh update.sh uninstall.sh
+bash -n install.sh update.sh uninstall.sh scripts/prune-runs.sh
+shellcheck install.sh update.sh uninstall.sh scripts/prune-runs.sh
 (cd e2e && go test -v ./...)       # browser tests; see e2e/README.md
 ```
 
@@ -209,18 +210,20 @@ Actions: it runs `go test ./...` and `go vet ./...`, cross-builds static
 writes `checksums.txt`, and creates or updates the GitHub Release with
 `--generate-notes`. A manual `workflow_dispatch` runs the same tests and builds
 and uploads the tarballs as Actions artifacts without publishing a release.
+The workflow prunes its own runs before and after the jobs, keeping the newest
+three (`scripts/prune-runs.sh 3`, needs `actions: write`).
 
 ```sh
 git tag v0.1.0
 git push origin v0.1.0
 ```
 
-For a release install, extract the tarball (the bundled prebuilt binary makes
-`install.sh` skip the Go preflight requirement) and run `sudo ./install.sh
---hostname …`. Update by extracting the new tarball and running
-`sudo ./update.sh --binary ./headscale-panel`; keep `checksums.txt` beside the
-tarball and check it with `sha256sum -c checksums.txt`. The Go toolchain is
-only needed for building from source and for `update.sh --pull`.
+`install.sh` and `update.sh` download the latest release tarball from GitHub by
+default, verify its `checksums.txt` line and use the binary inside; `--version
+TAG` pins a release and `--binary PATH` uses a local binary without the
+network. The Go toolchain is only needed for `--build` (and `--pull`). A manual
+release install can also extract the tarball and run `sudo ./install.sh
+--hostname …`; the bundled prebuilt binary is used without downloading.
 
 ### Install on a host
 
@@ -229,6 +232,12 @@ Run as root next to Headscale:
 ```sh
 sudo ./install.sh --hostname panel.example.com
 ```
+
+The installer downloads the latest release binary when no local prebuilt binary
+is present; `--build` compiles this checkout instead and `--version TAG` pins a
+release. Debian and Ubuntu are covered by the apt-get path in the preflight and
+`--install-deps`; the release binary is static (`CGO_ENABLED=0`), so the older
+Go package in their repositories is not needed.
 
 Installer options:
 
@@ -241,11 +250,13 @@ Installer options:
 | `--tls-cert PATH` | generated | PEM certificate (full chain); use with `--tls-key` |
 | `--tls-key PATH` | generated | PEM private key; must be readable by `headscale-panel` |
 | `--hostname NAME` | host FQDN | Name for a generated certificate and the printed URL |
-| `--binary PATH` | built | Prebuilt `headscale-panel` binary |
+| `--binary PATH` | latest release | Prebuilt `headscale-panel` binary; skips download and Go |
+| `--build` | off | Build from this checkout with Go 1.26 instead of downloading |
+| `--version TAG` | latest | Download release tag `TAG` from GitHub (checksum verified) |
 | `--prefix DIR` | unset | Install under `DIR` without `useradd`/systemd (local test) |
 | `--no-systemd` | off | Write the unit but do not enable or start it |
 | `--check` | off | Run the dependency/host preflight only and exit without changes |
-| `--install-deps` | off | Install missing OS/Go packages via the detected package manager (needs root) |
+| `--install-deps` | off | Install missing OS packages via the detected package manager (needs root) |
 | `-h`, `--help` | — | Show usage |
 
 ### Dependency preflight
@@ -254,9 +265,11 @@ Before creating a user, directory or binary, `install.sh` checks everything it
 needs and reports all missing pieces at once:
 
 - OS tools (`openssl`, coreutils, `sed`, `awk`, `grep`, and on a host also
-  `systemctl`, `journalctl`, `useradd`, `usermod`, `runuser`);
-- `go` when building from source (skipped with `--binary PATH` or a prebuilt
-  `headscale-panel` in the checkout);
+  `systemctl`, `journalctl`, `useradd`, `usermod`, `groupadd`, `runuser`);
+- for the default release download: `curl` or `wget`, `tar`, `gzip`,
+  `sha256sum` and `uname`;
+- `go` only for `--build` (a prebuilt `headscale-panel` in the checkout,
+  `--binary PATH` or a release download needs no Go toolchain);
 - on a host: systemd is running, the Headscale binary and config exist, the
   Headscale Unix socket exists, and `headscale users list -o json` works as
   root;
@@ -265,7 +278,9 @@ needs and reports all missing pieces at once:
 
 Missing packages are printed as a ready-to-copy command for apt-get, dnf, yum,
 pacman, zypper or apk; `--install-deps` runs that package manager to install
-them, including `golang-go`/`golang` when Go is needed. Headscale itself is
+them, including `curl` and `openssl` on a minimal Debian or Ubuntu image, and
+`golang-go`/`golang` when `--build` is used. `--build` requires Go 1.26 or newer
+and fails with that message on older toolchains. Headscale itself is
 never installed automatically: its binary/config/socket must already exist and
 the error tells you to install Headscale or pass `--headscale-bin`/`--headscale-config`.
 No files are touched while the preflight fails. `--check` runs only this
@@ -298,16 +313,20 @@ account.
 ### Update
 
 ```sh
-sudo ./update.sh --pull        # git pull --ff-only, build, reinstall, restart
-sudo ./update.sh --binary PATH # install a prebuilt binary instead of building
+sudo ./update.sh                # download the latest release, reinstall, restart
+sudo ./update.sh --version TAG  # install a specific release
+sudo ./update.sh --build --pull # git pull --ff-only, build, reinstall, restart
+sudo ./update.sh --binary PATH  # install a prebuilt binary
 ```
 
 `update.sh` requires an existing install (`panel.env`), replaces the binary,
 unit and environment file, keeps every setting listed above, and restarts the
-service. It also takes `--prefix DIR`, `--no-systemd` and `--install-deps` for
-test installs; before pulling or building it reports missing `git`/`go` with
-the same package hints (`--binary PATH` avoids the Go toolchain, omitting
-`--pull` avoids git).
+service. By default it downloads the latest release tarball and verifies its
+checksum; `--version TAG` pins one, `--build` compiles the checkout (with
+`--pull` pulling first), and `--binary PATH` skips both network and Go. It also
+takes `--prefix DIR`, `--no-systemd` and `--install-deps` for test installs;
+before pulling, downloading or building it reports missing tools with the same
+package hints.
 `systemctl reload headscale-panel` sends `SIGHUP` and reloads the TLS
 certificate without restarting.
 
@@ -315,7 +334,8 @@ certificate without restarting.
 
 `./install.sh --prefix DIR` puts the binary, config, TLS files, state and unit
 under `DIR`, skips user creation and systemd, and prints a foreground
-`set -a; . panel.env; exec …` command. `./uninstall.sh --prefix DIR` removes it.
+`set -a; . panel.env; exec …` command. It downloads the latest release unless
+`--build` or `--binary` is given. `./uninstall.sh --prefix DIR` removes it.
 `update.sh --prefix DIR` updates it in place.
 
 The systemd unit runs with `NoNewPrivileges`, an empty capability set,
@@ -639,11 +659,13 @@ login URL from the Machines dialog (node joined with "Success.").
 
 Run `sudo ./install.sh --check` first: it changes nothing and lists every
 missing command with one package-manager command. Either run that command or
-rerun with `--install-deps` to install missing OS/Go packages with apt-get, dnf,
-yum, pacman, zypper or apk. Headscale itself is not installed automatically:
-install Headscale first (or point `--headscale-bin`/`--headscale-config` at it)
-and make sure it is running with its Unix socket present. If Go is only needed
-to build, `--binary PATH` skips the Go requirement, and `--prefix DIR` tests the
+rerun with `--install-deps` to install missing OS packages with apt-get, dnf,
+yum, pacman, zypper or apk. Debian and Ubuntu need `openssl` and `curl` at
+most, both installed by `--install-deps`; the default release binary avoids the
+Go toolchain entirely. Headscale itself is not installed automatically: install
+Headscale first (or point `--headscale-bin`/`--headscale-config` at it) and
+make sure it is running with its Unix socket present. If Go is only needed to
+build, `--binary PATH` skips the Go requirement, and `--prefix DIR` tests the
 panel without systemd or root. The preflight runs before any file, user or
 service is changed.
 
@@ -678,10 +700,12 @@ unit adds it to `ReadWritePaths`.
 
 ### How do I update or keep settings?
 
-Run `sudo ./update.sh --pull` (or `--binary PATH`). It keeps the hidden path,
-listen address, TLS paths/files, Headscale config and binary path, DNS records
-path, timeout and admin account, rewrites the binary/unit/env and restarts the
-service. Re-running `install.sh` preserves the same settings.
+Run `sudo ./update.sh` to install the latest release, `--version TAG` to pin
+one, `--build --pull` to pull and build this checkout, or `--binary PATH` for
+a local binary. It keeps the hidden path, listen address, TLS paths/files,
+Headscale config and binary path, DNS records path, timeout and admin account,
+rewrites the binary/unit/env and restarts the service. Re-running `install.sh`
+preserves the same settings.
 
 ### I forgot the admin password
 
@@ -708,7 +732,7 @@ when the network matters, and treat TLS SNI/certificate transparency as public.
 `sudo ./uninstall.sh` stops and disables the service, removes
 `/usr/local/bin/headscale-panel`, the unit, `/etc/headscale-panel` (including
 generated TLS files) and `/var/lib/headscale-panel` (the admin hash), then
-deletes the `headscale-panel` system user. `--keep-state` keeps the state
+deletes the `headscale-panel` system user and group. `--keep-state` keeps the state
 directory. `--prefix DIR` removes a test install under `DIR`.
 
 What is left behind: Headscale, its configuration, database and keys, and the
