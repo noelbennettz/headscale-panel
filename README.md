@@ -25,7 +25,7 @@ pill controls and filled fields. The interface speaks English, Simplified
 Chinese and Traditional Chinese.
 
 <p align="center">
-  <img src="screenshot.png" alt="Headscale Panel: light overview with the Headscale wordmark and UI-window icon in the sidebar, four summary cards and a nothing-needs-attention card"/>
+  <img src="screenshot.png" alt="Headscale Panel: light overview with the Headscale wordmark in the sidebar, four summary cards and a nothing-needs-attention card"/>
 </p>
 
 ## Requirements
@@ -63,7 +63,7 @@ sudo ./install.sh --hostname panel.example.com
 
 If the preflight names missing OS packages, either run the printed package
 command or let the installer do it with `sudo ./install.sh --install-deps
---hostname panel.example.com`. Pin a version with `--version v0.2.1`; `--build`
+--hostname panel.example.com`. Pin a version with `--version v0.2.2`; `--build`
 builds the checkout with Go 1.26 instead of downloading a release. Pass
 `--path /0123456789abcdef` (16-128 letters, digits, `_` or `-` after `/`) to choose
 the hidden path; otherwise a random 32-hex path is generated and kept across

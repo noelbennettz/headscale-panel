@@ -43,9 +43,8 @@ surfaces with a white primary in dark mode, white surfaces with a black primary
 in light mode; status colours stay semantic. In light mode cards are light grey
 on white, fields are white with a visible hairline, dialogs and menus are white,
 and the active nav item and tab are a black pill with white text. The sidebar
-icon and favicon switch to a light-tile variant in dark mode so the tile edge
-stays visible, and the login page follows the system preference or the stored
-panel theme. The Material 3 layer is
+carries the Headscale wordmark alone, and the login page follows the system
+preference or the stored panel theme. The Material 3 layer is
 a token and component override near the end of the base stylesheet from
 `amneziawg-ui`, followed by a small light-mode clarity layer. The page set
 follows headplane.
@@ -185,7 +184,7 @@ internal/auth/              admin state, sessions, CSRF, limiter, login page
 internal/hsc/               Headscale CLI client, models, argv commands
 internal/dnsconf/           Headscale YAML DNS view and extra-records file
 internal/web/               Fiber app, handlers, embedded SPA and i18n
-  assets/                   app.css, app.js, ES modules, icon.svg, icon-dark.svg
+  assets/                   app.css, app.js, ES modules
   i18n/                     en.json, zh-Hans.json, zh-Hant.json
 e2e/                        separate Go module with Playwright browser tests
 ```
@@ -218,8 +217,8 @@ The workflow prunes its own runs before and after the jobs, keeping the newest
 three (`scripts/prune-runs.sh 3`, needs `actions: write`).
 
 ```sh
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.2.2
+git push origin v0.2.2
 ```
 
 `install.sh` and `update.sh` download the latest release tarball from GitHub by
@@ -416,7 +415,7 @@ and `SameSite=Strict`, the CSRF cookie is readable by the page for the
 double-submit header. Inside the hidden prefix every response carries:
 
 - `Content-Security-Policy: default-src 'none'; script-src 'self' 'nonce-…';
-  style-src 'self' 'nonce-…'; img-src 'self' data:; connect-src 'self';
+  style-src 'self' 'nonce-…'; connect-src 'self';
   form-action 'self'; base-uri 'none'; frame-ancestors 'none'`
 - `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
   `X-Frame-Options: DENY`,
@@ -615,7 +614,8 @@ DNS settings/record add/rejected invalid value, auth-key create/delete,
 certificate reload, dialog fit, no horizontal overflow, and theme display in
 light and dark on desktop, phone and the login page (computed colours,
 contrast, field/card separation, dark cancel-button separation, neutral badges,
-icon/favicon variants, localStorage persistence, and CSP-enabled login boot).
+no sidebar logo or favicon, localStorage persistence, and CSP-enabled login
+boot).
 Browser console and page errors fail the test.
 
 ```sh
