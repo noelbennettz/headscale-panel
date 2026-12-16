@@ -23,6 +23,7 @@ usage: ./install.sh [options]
 
   --listen ADDR             TLS listen address (default: :8443)
   --path PATH               hidden path prefix (/ plus 16-128 letters, digits, _ or -)
+  --unknown-path MODE       response outside the hidden path: 404 (empty body, default) or 444 (drop the connection)
   --headscale-bin PATH      headscale binary (default: headscale)
   --headscale-config PATH   headscale config (default: /etc/headscale/config.yaml)
   --dns-records PATH        host path of headscale's dns.extra_records_path file
@@ -45,7 +46,8 @@ the latest GitHub release binary is downloaded, its SHA-256 checksum verified
 and installed. Without --tls-cert/--tls-key a self-signed certificate for
 --hostname is generated under /etc/headscale-panel/tls. Re-running the
 installer keeps the existing hidden path (unless --path is given), TLS paths,
-headscale config, DNS records path, timeout and admin account. External TLS
+headscale config, DNS records path, timeout, unknown-path response mode and
+admin account. External TLS
 keys must be readable by headscale-panel. The preflight runs before any file or
 service is changed; missing tools are reported with a ready-to-copy package
 command.
@@ -56,6 +58,7 @@ src_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 prefix=
 listen=
 hidden_path=
+unknown_path=
 headscale_bin=
 headscale_config=
 dns_records=
@@ -79,6 +82,11 @@ while (($#)); do
 	--path)
 		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--path needs a hidden path prefix"
 		hidden_path=$2
+		shift
+		;;
+	--unknown-path)
+		[[ $# -gt 1 && -n $2 && $2 != -* ]] || die "--unknown-path needs 404 or 444"
+		unknown_path=$2
 		shift
 		;;
 	--headscale-bin)
@@ -156,6 +164,9 @@ fi
 if [[ -n $hidden_path ]] && ! validate_path "$hidden_path"; then
 	die "invalid --path $hidden_path: use / plus 16-128 letters, digits, _ or - in one segment"
 fi
+if [[ -n $unknown_path && $unknown_path != 404 && $unknown_path != 444 ]]; then
+	die "invalid --unknown-path $unknown_path: use 404 (empty body) or 444 (close the connection)"
+fi
 if [[ -n $binary ]]; then
 	[[ -x $binary ]] || die "binary not executable: $binary"
 	binary_source=binary
@@ -191,12 +202,19 @@ existing_dns_records=$(read_env HP_DNS_RECORDS_PATH)
 existing_hs_bin=$(read_env HP_HEADSCALE_BIN)
 existing_hs_config=$(read_env HP_HEADSCALE_CONFIG)
 existing_timeout=$(read_env HP_HEADSCALE_TIMEOUT)
+existing_unknown_path=$(read_env HP_UNKNOWN_PATH)
 [[ -n $dns_records ]] || dns_records=$existing_dns_records
 [[ -n $listen ]] || listen=$existing_listen
 [[ -n $listen ]] || listen=:8443
 [[ -n $headscale_bin ]] || headscale_bin=${existing_hs_bin:-headscale}
 [[ -n $headscale_config ]] || headscale_config=${existing_hs_config:-/etc/headscale/config.yaml}
 timeout_value=${existing_timeout:-15s}
+if [[ -z $unknown_path ]]; then
+	case ${existing_unknown_path:-404} in
+	404 | 444) unknown_path=${existing_unknown_path:-404} ;;
+	*) die "existing HP_UNKNOWN_PATH in $env_file is invalid ($existing_unknown_path); use 404 or 444" ;;
+	esac
+fi
 
 # ── dependency preflight ─────────────────────────────────────────────────────
 detect_pm() {
@@ -576,6 +594,7 @@ HP_HEADSCALE_BIN=$headscale_bin
 HP_HEADSCALE_CONFIG=$cfg_value
 HP_DNS_RECORDS_PATH=$dns_records
 HP_HEADSCALE_TIMEOUT=$timeout_value
+HP_UNKNOWN_PATH=$unknown_path
 EOF
 )
 if [[ -z $prefix ]]; then

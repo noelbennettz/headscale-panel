@@ -71,6 +71,13 @@ if [[ -z $prefix ]]; then
 	if command -v groupdel >/dev/null 2>&1 && getent group headscale-panel >/dev/null 2>&1; then
 		groupdel headscale-panel >/dev/null 2>&1 || true
 	fi
+else
+	# Test installs live under a caller-chosen directory: prune the empty
+	# layout directories install.sh created, leaving other files untouched.
+	rmdir --ignore-fail-on-non-empty \
+		"$prefix/usr/local/bin" "$prefix/usr/local" "$prefix/usr" \
+		"$prefix/etc/systemd/system" "$prefix/etc/systemd" "$prefix/etc" \
+		"$prefix/var/lib" "$prefix/var" 2>/dev/null || true
 fi
 
 printf 'headscale-panel removed (headscale itself was not touched)\n'

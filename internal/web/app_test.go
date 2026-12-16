@@ -52,6 +52,11 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
+	return newHarnessWithConfig(t, nil)
+}
+
+func newHarnessWithConfig(t *testing.T, mutate func(*config.Config)) *harness {
+	t.Helper()
 	dir := t.TempDir()
 	log := filepath.Join(dir, "log")
 	bin := filepath.Join(dir, "headscale")
@@ -93,6 +98,10 @@ func newHarness(t *testing.T) *harness {
 		HeadscaleBin:     bin,
 		HeadscaleConfig:  cfgPath,
 		HeadscaleTimeout: 5 * time.Second,
+		UnknownPath:      config.UnknownPath404,
+	}
+	if mutate != nil {
+		mutate(&cfg)
 	}
 	reloads := 0
 	tlsControl := &TLSControl{

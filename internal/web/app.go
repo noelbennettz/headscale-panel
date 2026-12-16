@@ -45,10 +45,15 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	}
 
 	// Nothing outside the hidden prefix exists. This runs before every other
-	// middleware and route, including favicon and error paths.
+	// middleware and route, including favicon and error paths. With
+	// HP_UNKNOWN_PATH=444 the connection is closed without any bytes, so a
+	// scanner sees a dead connection instead of an HTTP server answering 404.
 	app.Use(func(c fiber.Ctx) error {
 		path := c.Path()
 		if path != cfg.Path && !strings.HasPrefix(path, cfg.Path+"/") {
+			if cfg.UnknownPath == config.UnknownPath444 {
+				return c.Drop()
+			}
 			c.Status(fiber.StatusNotFound)
 			return c.Send(nil)
 		}

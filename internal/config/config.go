@@ -19,6 +19,11 @@ const (
 	DefaultHeadscale = "headscale"
 	DefaultTimeout   = 15 * time.Second
 	PathPattern      = `^/[A-Za-z0-9_-]{16,128}$`
+
+	// Responses outside the hidden prefix. 444 is nginx's no-response code:
+	// close the connection without a status line, headers or body.
+	UnknownPath404 = "404"
+	UnknownPath444 = "444"
 )
 
 // pathRE keeps the hidden prefix to one URL-safe segment that is long enough
@@ -37,6 +42,7 @@ type Config struct {
 	HeadscaleConfig  string
 	DNSRecordsPath   string
 	HeadscaleTimeout time.Duration
+	UnknownPath      string
 }
 
 // FromEnvironment reads the process environment.
@@ -64,6 +70,7 @@ func FromLookup(lookup func(string) (string, bool)) (Config, error) {
 		HeadscaleConfig:  get("HP_HEADSCALE_CONFIG", ""),
 		DNSRecordsPath:   get("HP_DNS_RECORDS_PATH", ""),
 		HeadscaleTimeout: DefaultTimeout,
+		UnknownPath:      get("HP_UNKNOWN_PATH", UnknownPath404),
 	}
 
 	if raw := get("HP_HEADSCALE_TIMEOUT", ""); raw != "" {
@@ -99,6 +106,9 @@ func (c Config) Validate() error {
 	}
 	if c.HeadscaleTimeout <= 0 {
 		return errors.New("HP_HEADSCALE_TIMEOUT must be positive")
+	}
+	if c.UnknownPath != UnknownPath404 && c.UnknownPath != UnknownPath444 {
+		return fmt.Errorf("HP_UNKNOWN_PATH %q must be 404 (empty 404) or 444 (close the connection without a response)", c.UnknownPath)
 	}
 	return nil
 }

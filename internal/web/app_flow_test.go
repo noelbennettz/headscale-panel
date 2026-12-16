@@ -1,13 +1,18 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
 
 	"headscale-panel/internal/auth"
+	"headscale-panel/internal/config"
 )
 
 func TestHiddenPath(t *testing.T) {
@@ -22,6 +27,26 @@ func TestHiddenPath(t *testing.T) {
 			t.Errorf("%s leaks Server: %q", path, resp.Header.Get("Server"))
 		}
 	}
+}
+
+func TestHiddenPathDrop(t *testing.T) {
+	h := newHarnessWithConfig(t, func(cfg *config.Config) {
+		cfg.UnknownPath = config.UnknownPath444
+	})
+	for _, path := range []string{"/", "/favicon.ico", "/robots.txt", "/admin", "/0123456789abcdef"} {
+		resp, err := h.app.Test(httptest.NewRequest(http.MethodGet, path, nil), fiber.TestConfig{Timeout: 5 * time.Second})
+		if !errors.Is(err, fiber.ErrTestGotEmptyResponse) || resp != nil {
+			t.Errorf("%s => resp=%v err=%v, want a dropped connection with no response", path, resp, err)
+		}
+	}
+
+	// Routes under the hidden path still answer normally (before login is
+	// configured, /login redirects to the setup page).
+	resp := h.do(httptest.NewRequest(http.MethodGet, testBase+"/login", nil))
+	if resp.StatusCode < 300 || resp.StatusCode >= 400 {
+		t.Fatalf("login under the hidden path = %d, want redirect", resp.StatusCode)
+	}
+	resp.Body.Close()
 }
 
 func TestSetupLoginAndSession(t *testing.T) {

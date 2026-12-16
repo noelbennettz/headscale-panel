@@ -44,7 +44,9 @@ The installer generates a 128-bit path prefix by default; `--path` accepts
 easier to guess than the generated 32-hex one. Requests outside the prefix —
 including `/`,
 `/favicon.ico` and `/robots.txt` — get a 404 with an empty body, no `Server`
-header and no redirect. That keeps the panel out of scanner results; it does not
+header and no redirect. With `HP_UNKNOWN_PATH=444` the connection is closed
+without any response at all (nginx's 444), so nothing confirms an HTTP server on
+the path. Either way the port still completes a TLS handshake, and this does not
 protect anyone who learns the URL from browser history, a screenshot or a
 reverse proxy log. Authentication is still the admin password.
 

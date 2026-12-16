@@ -63,11 +63,12 @@ sudo ./install.sh --hostname panel.example.com
 
 If the preflight names missing OS packages, either run the printed package
 command or let the installer do it with `sudo ./install.sh --install-deps
---hostname panel.example.com`. Pin a version with `--version v0.2.2`; `--build`
+--hostname panel.example.com`. Pin a version with `--version v0.3.0`; `--build`
 builds the checkout with Go 1.26 instead of downloading a release. Pass
 `--path /0123456789abcdef` (16-128 letters, digits, `_` or `-` after `/`) to choose
 the hidden path; otherwise a random 32-hex path is generated and kept across
-re-runs and updates.
+re-runs and updates. Pass `--unknown-path 444` to close connections outside the
+hidden path instead of answering an empty 404.
 
 ### From a release (no Go needed)
 
@@ -110,8 +111,10 @@ Check it came up:
 - `journalctl -u headscale-panel -n 20` prints the hidden path and the one-time
   setup link (`https://<host>:8443/<32-hex>/setup?token=…`).
 - `curl -sk -o /dev/null -w '%{http_code}\n' https://<host>:8443/` answers `404`
-  with an empty body; `curl -sk https://<host>:8443/<hidden-path>/` redirects to
-  the setup page until a password exists and to the login page afterwards.
+  with an empty body (with `HP_UNKNOWN_PATH=444` the connection is closed
+  instead and curl reports an empty reply); `curl -sk
+  https://<host>:8443/<hidden-path>/` redirects to the setup page until a
+  password exists and to the login page afterwards.
 - Open the setup link within an hour, choose the admin name and a password of at
   least 12 characters, sign in, and Overview shows the Headscale version and
   machine count.
@@ -120,8 +123,9 @@ Update in one step with `sudo ./update.sh`: it downloads the latest release
 binary (or `--build` compiles the checkout, with `--pull` to pull first),
 replaces the binary, unit and environment file, keeps the hidden path (unless
 `--path /0123456789abcdef` is given), TLS paths/files, Headscale config and
-binary path, DNS records path, timeout and admin account, and restarts the
-service. Remove it with `sudo ./uninstall.sh` — see [DOCS.md](DOCS.md#removal).
+binary path, DNS records path, timeout, unknown-path response mode and admin
+account, and restarts the service. Remove it with `sudo ./uninstall.sh` — see
+[DOCS.md](DOCS.md#removal).
 
 For a local test without root, `./install.sh --prefix DIR` installs everything
 under `DIR` and prints the command to run the binary in the foreground; add

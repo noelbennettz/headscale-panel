@@ -217,8 +217,8 @@ The workflow prunes its own runs before and after the jobs, keeping the newest
 three (`scripts/prune-runs.sh 3`, needs `actions: write`).
 
 ```sh
-git tag v0.2.2
-git push origin v0.2.2
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 `install.sh` and `update.sh` download the latest release tarball from GitHub by
@@ -248,6 +248,7 @@ Installer options:
 | --- | --- | --- |
 | `--listen ADDR` | `:8443` | TLS listen address |
 | `--path PATH` | keep existing, else generated | Hidden path prefix: `/` plus 16–128 letters, digits, `_` or `-` in one segment |
+| `--unknown-path MODE` | keep existing, else `404` | Response outside the hidden path: `404` (empty body) or `444` (close the connection without a response) |
 | `--headscale-bin PATH` | `headscale` | Headscale binary, resolved with `command -v` |
 | `--headscale-config PATH` | `/etc/headscale/config.yaml` | Headscale config passed as `--config` and read for DNS settings |
 | `--dns-records PATH` | from config | Host path of `dns.extra_records_path` when it differs from the config path |
@@ -312,13 +313,14 @@ What the installer does:
 
 Re-running `install.sh` keeps the existing hidden path (unless `--path` is
 given), listen address, TLS paths, Headscale config and binary path, DNS
-records path, timeout and admin account.
+records path, timeout, unknown-path response mode and admin account.
 
 ### Update
 
 ```sh
 sudo ./update.sh                # download the latest release, reinstall, restart
 sudo ./update.sh --path /0123456789abcdef # change the hidden path prefix as well
+sudo ./update.sh --unknown-path 444 # close the connection outside the hidden path
 sudo ./update.sh --version TAG  # install a specific release
 sudo ./update.sh --build --pull # git pull --ff-only, build, reinstall, restart
 sudo ./update.sh --binary PATH  # install a prebuilt binary
@@ -326,7 +328,8 @@ sudo ./update.sh --binary PATH  # install a prebuilt binary
 
 `update.sh` requires an existing install (`panel.env`), replaces the binary,
 unit and environment file, keeps every setting listed above (unless `--path`
-changes the hidden path), and restarts the service. By default it downloads the
+changes the hidden path or `--unknown-path` changes that response), and restarts
+the service. By default it downloads the
 latest release tarball and verifies its checksum; `--version TAG` pins one,
 `--build` compiles the checkout (with `--pull` pulling first), and `--binary
 PATH` skips both network and Go. It also takes `--prefix DIR`, `--no-systemd`
@@ -389,10 +392,12 @@ All settings are environment variables read from
 | `HP_HEADSCALE_CONFIG` | empty | Passed as `--config` when set; empty lets Headscale search its default paths. The DNS page reads this file, or `/etc/headscale/config.yaml` when it exists |
 | `HP_DNS_RECORDS_PATH` | empty | Host path of Headscale's `dns.extra_records_path` file when it differs from the path in the config (for example, Headscale in a container) |
 | `HP_HEADSCALE_TIMEOUT` | `15s` | Per-command timeout; any positive Go duration |
+| `HP_UNKNOWN_PATH` | `404` | Response outside `HP_PATH`: `404` sends an empty body with no `Server` header; `444` closes the connection without any response (nginx-style drop; clients see an empty reply) |
 
 The process refuses to start when `HP_PATH` is missing or weak, when TLS files
-are unset, when the certificate pair cannot be loaded, or when
-`HP_HEADSCALE_TIMEOUT` is not a positive duration.
+are unset, when the certificate pair cannot be loaded, when
+`HP_HEADSCALE_TIMEOUT` is not a positive duration, or when `HP_UNKNOWN_PATH` is
+neither `404` nor `444`.
 
 ## TLS
 
@@ -409,7 +414,9 @@ until replaced. External certificate/key files must be readable by the
 
 Every route — panel, assets, login, setup, logout and API — sits under
 `HP_PATH`. Any other path, including `/`, `/favicon.ico` and `/robots.txt`,
-answers `404` with an empty body, no `Server` header and no redirect. Response
+answers `404` with an empty body, no `Server` header and no redirect. With
+`HP_UNKNOWN_PATH=444` the connection is closed instead, without a status line,
+headers or body (nginx's 444; clients report an empty reply). Response
 cookies use `Path=<HP_PATH>` and are `Secure`; the session cookie is `HttpOnly`
 and `SameSite=Strict`, the CSRF cookie is readable by the page for the
 double-submit header. Inside the hidden prefix every response carries:
@@ -523,8 +530,8 @@ Back up what the panel cannot regenerate:
   hash is the admin credential; restoring it restores the old password. Restart
   the service after restoring state.
 - `/etc/headscale-panel` — `panel.env` (hidden path, listen address, paths,
-  timeout) and generated TLS files under `tls/`. Keep mode 0640 for
-  `panel.env` and `root:headscale-panel` on it.
+  timeout, unknown-path response mode) and generated TLS files under `tls/`.
+  Keep mode 0640 for `panel.env` and `root:headscale-panel` on it.
 - Any external certificate/key paths named in `panel.env`, and the
   `dns.extra_records_path` JSON file if used.
 
@@ -559,9 +566,10 @@ Change the hidden path with `sudo ./update.sh --path /0123456789abcdef` (or
 rewrites `panel.env` and restarts the service. For other settings, edit
 `/etc/headscale-panel/panel.env` and run `systemctl restart headscale-panel`.
 Changing `HP_PATH` invalidates bookmarks and cookies and the old prefix returns
-empty 404s; changing `HP_TLS_CERT`/`HP_TLS_KEY` requires the service user to be
-able to read the new files; changing `HP_HEADSCALE_TIMEOUT` or
-`HP_DNS_RECORDS_PATH` takes effect on restart. `update.sh` and a re-run of
+empty 404s (or dropped connections with `HP_UNKNOWN_PATH=444`); changing
+`HP_TLS_CERT`/`HP_TLS_KEY` requires the service user to be able to read the new
+files; changing `HP_HEADSCALE_TIMEOUT`, `HP_DNS_RECORDS_PATH` or
+`HP_UNKNOWN_PATH` takes effect on restart. `update.sh` and a re-run of
 `install.sh` keep the values already written in `panel.env` unless the matching
 option is passed.
 
@@ -586,8 +594,9 @@ every session out.
 ### Go tests
 
 The unit and HTTP tests build the Fiber app with a fake `headscale` script and
-cover: empty 404 outside the hidden path, setup token and login flow, session
-expiry, password-change invalidation, CSRF refusal, validation rejection
+cover: empty 404 and dropped connections outside the hidden path, setup token
+and login flow, session expiry, password-change invalidation, CSRF refusal,
+validation rejection
 (including display name, email and user rename), argv construction,
 `users create`/`users rename` flags, policy check-before-set, an empty database
 policy reported as `acl policy not found`, DNS status/save validation/read-only
@@ -714,12 +723,13 @@ unit adds it to `ReadWritePaths`.
 ### How do I update or keep settings?
 
 Run `sudo ./update.sh` to install the latest release, `--path PATH` to change
-the hidden path, `--version TAG` to pin one, `--build --pull` to pull and build
+the hidden path, `--unknown-path MODE` to switch the response outside it,
+`--version TAG` to pin one, `--build --pull` to pull and build
 this checkout, or `--binary PATH` for a local binary. It keeps the hidden path
 (unless `--path` is given), listen address, TLS paths/files, Headscale config
-and binary path, DNS records path, timeout and admin account, rewrites the
-binary/unit/env and restarts the service. Re-running `install.sh` preserves the
-same settings.
+and binary path, DNS records path, timeout, unknown-path response mode and admin
+account, rewrites the binary/unit/env and restarts the service. Re-running
+`install.sh` preserves the same settings.
 
 ### I forgot the admin password
 
@@ -747,7 +757,8 @@ when the network matters, and treat TLS SNI/certificate transparency as public.
 `/usr/local/bin/headscale-panel`, the unit, `/etc/headscale-panel` (including
 generated TLS files) and `/var/lib/headscale-panel` (the admin hash), then
 deletes the `headscale-panel` system user and group. `--keep-state` keeps the
-state directory. `--prefix DIR` removes a test install under `DIR`.
+state directory. `--prefix DIR` removes a test install under `DIR` and prunes
+the empty installer directories it created, leaving other files in `DIR` alone.
 
 What is left behind: Headscale, its configuration, database and keys, and the
 Headscale group membership entries for other users are untouched. The
