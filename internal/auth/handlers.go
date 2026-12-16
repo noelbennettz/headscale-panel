@@ -30,7 +30,7 @@ func (a *Auth) render(c fiber.Ctx, status int, data pageData) error {
 // ShowLogin serves the login form.
 func (a *Auth) ShowLogin(c fiber.Ctx) error {
 	if a.state.SetupPending() {
-		return c.Redirect().To(a.base + "/setup")
+		return c.Redirect().To(a.setupPath)
 	}
 	next := a.safeNext(c.Query("next"))
 	if a.sessionValid(c.Cookies(CookieSession)) {
@@ -49,13 +49,13 @@ func (a *Auth) ShowLogin(c fiber.Ctx) error {
 // SubmitLogin checks the form and sets the session cookie.
 func (a *Auth) SubmitLogin(c fiber.Ctx) error {
 	if a.state.SetupPending() {
-		return c.Redirect().To(a.base + "/setup")
+		return c.Redirect().To(a.setupPath)
 	}
 	next := a.safeNext(c.FormValue("next"))
 	text := textFor(c.Get(fiber.HeaderAcceptLanguage))
 
 	if !a.formTokenValid(c) {
-		return c.Redirect().To(a.base + "/login")
+		return c.Redirect().To(a.loginPath)
 	}
 	if wait := a.retryAfter(c.IP()); wait > 0 {
 		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(int(wait.Seconds())+1))
@@ -81,16 +81,16 @@ func (a *Auth) SubmitLogin(c fiber.Ctx) error {
 // Logout clears the session cookie.
 func (a *Auth) Logout(c fiber.Ctx) error {
 	a.clearSession(c)
-	return c.Redirect().To(a.base + "/login")
+	return c.Redirect().To(a.loginPath)
 }
 
 // safeNext accepts only a path inside the hidden prefix.
 func (a *Auth) safeNext(next string) string {
-	prefix := a.base + "/"
+	prefix := a.baseSlash
 	if next == "" || !strings.HasPrefix(next, prefix) || strings.ContainsAny(next, "\\\r\n") {
 		return prefix
 	}
-	if strings.HasPrefix(next, prefix+"login") || strings.HasPrefix(next, prefix+"setup") {
+	if strings.HasPrefix(next, a.loginPath) || strings.HasPrefix(next, a.setupPath) {
 		return prefix
 	}
 	return next
@@ -98,5 +98,5 @@ func (a *Auth) safeNext(next string) string {
 
 // SetupURL is the one-time link printed at startup.
 func (a *Auth) SetupURL(host string) string {
-	return "https://" + host + a.base + "/setup?token=" + url.QueryEscape(a.state.SetupLinkToken())
+	return "https://" + host + a.setupPath + "?token=" + url.QueryEscape(a.state.SetupLinkToken())
 }

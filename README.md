@@ -123,8 +123,9 @@ Update in one step with `sudo ./update.sh`: it downloads the latest release
 binary (or `--build` compiles the checkout, with `--pull` to pull first),
 replaces the binary, unit and environment file, keeps the hidden path (unless
 `--path /0123456789abcdef` is given), TLS paths/files, Headscale config and
-binary path, DNS records path, timeout, unknown-path response mode and admin
-account, and restarts the service. Remove it with `sudo ./uninstall.sh` — see
+binary path, DNS records path, timeout, TLS reload interval, unknown-path
+response mode and admin account, and restarts the service. Remove it with
+`sudo ./uninstall.sh` — see
 [DOCS.md](DOCS.md#removal).
 
 For a local test without root, `./install.sh --prefix DIR` installs everything

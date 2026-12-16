@@ -3,7 +3,11 @@
 package web
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"strings"
+	"sync"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -21,6 +25,19 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 		return nil, nil, err
 	}
 	guard := auth.New(state, cfg.Path, nonce)
+	baseSlash := cfg.Path + "/"
+	apiPrefix := baseSlash + "api/"
+	securityHeaders := [][2]string{
+		{
+			fiber.HeaderContentSecurityPolicy,
+			"default-src 'none'; script-src 'self' 'nonce-" + nonce + "'; style-src 'self' 'nonce-" + nonce + "'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+		},
+		{fiber.HeaderXContentTypeOptions, "nosniff"},
+		{fiber.HeaderReferrerPolicy, "no-referrer"},
+		{fiber.HeaderXFrameOptions, "DENY"},
+		{fiber.HeaderPermissionsPolicy, "camera=(), microphone=(), geolocation=()"},
+		{fiber.HeaderStrictTransportSecurity, "max-age=31536000"},
+	}
 	app := fiber.New(fiber.Config{
 		ServerHeader: "",
 		BodyLimit:    1 << 20,
@@ -29,7 +46,7 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 			if e, ok := err.(*fiber.Error); ok {
 				code = e.Code
 			}
-			if strings.HasPrefix(c.Path(), cfg.Path+"/api/") {
+			if strings.HasPrefix(c.Path(), apiPrefix) {
 				return c.Status(code).JSON(fiber.Map{"error": err.Error()})
 			}
 			return c.Status(code).SendString(err.Error())
@@ -50,24 +67,31 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	// scanner sees a dead connection instead of an HTTP server answering 404.
 	app.Use(func(c fiber.Ctx) error {
 		path := c.Path()
-		if path != cfg.Path && !strings.HasPrefix(path, cfg.Path+"/") {
+		if path != cfg.Path && !strings.HasPrefix(path, baseSlash) {
 			if cfg.UnknownPath == config.UnknownPath444 {
 				return c.Drop()
 			}
 			c.Status(fiber.StatusNotFound)
 			return c.Send(nil)
 		}
-		c.Set(fiber.HeaderContentSecurityPolicy,
-			"default-src 'none'; script-src 'self' 'nonce-"+nonce+"'; style-src 'self' 'nonce-"+nonce+"'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-		c.Set("X-Content-Type-Options", "nosniff")
-		c.Set("Referrer-Policy", "no-referrer")
-		c.Set("X-Frame-Options", "DENY")
-		c.Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-		c.Set("Strict-Transport-Security", "max-age=31536000")
-		if strings.HasPrefix(path, cfg.Path+"/api/") {
-			c.Set(fiber.HeaderCacheControl, "no-store")
+		for _, header := range securityHeaders {
+			c.Set(header[0], header[1])
 		}
-		return c.Next()
+		isAPI := strings.HasPrefix(path, apiPrefix)
+		if isAPI {
+			c.Set(fiber.HeaderCacheControl, "no-store")
+			c.Set(fiber.HeaderVary, fiber.HeaderAcceptEncoding)
+		}
+		if err := c.Next(); err != nil {
+			return err
+		}
+		if isAPI && c.GetRespHeader(fiber.HeaderContentEncoding) == "" && acceptsGzip(c.Get(fiber.HeaderAcceptEncoding)) {
+			if body, ok := gzipAPIResponse(c.Response().Body()); ok {
+				c.Set(fiber.HeaderContentEncoding, "gzip")
+				c.Response().SetBody(body)
+			}
+		}
+		return nil
 	})
 
 	// Public pages: login, logout and the first-run setup page.
@@ -109,4 +133,36 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	app.Get(cfg.Path+"/*", guard.Allowed, panel.Page)
 
 	return app, guard, nil
+}
+
+const apiGzipMinSize = 256
+
+var apiGzipWriters = sync.Pool{
+	New: func() any {
+		writer, err := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+		if err != nil {
+			panic(err)
+		}
+		return writer
+	},
+}
+
+// gzipAPIResponse compresses a JSON body when gzip actually makes it smaller.
+func gzipAPIResponse(body []byte) ([]byte, bool) {
+	if len(body) < apiGzipMinSize {
+		return nil, false
+	}
+	var out bytes.Buffer
+	out.Grow(len(body) / 2)
+	writer := apiGzipWriters.Get().(*gzip.Writer)
+	writer.Reset(&out)
+	_, err := writer.Write(body)
+	if err == nil {
+		err = writer.Close()
+	}
+	apiGzipWriters.Put(writer)
+	if err != nil || out.Len() >= len(body) {
+		return nil, false
+	}
+	return out.Bytes(), true
 }

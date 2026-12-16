@@ -7,7 +7,8 @@
 <meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex, nofollow">
 <title>Headscale panel</title>
-<link rel="stylesheet" href="{{.CSS}}">
+{{range .Preloads}}<link rel="modulepreload" href="{{.}}">
+{{end}}<link rel="stylesheet" href="{{.CSS}}">
 <script nonce="{{.Nonce}}">
 (function () {
 	try {

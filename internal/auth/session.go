@@ -24,10 +24,15 @@ const (
 
 // Auth answers "is this request allowed" and owns the login and setup pages.
 type Auth struct {
-	state *State
-	base  string
-	nonce string
-	now   func() time.Time
+	state      *State
+	base       string
+	baseSlash  string
+	apiPrefix  string
+	loginPath  string
+	logoutPath string
+	setupPath  string
+	nonce      string
+	now        func() time.Time
 
 	mu       sync.Mutex
 	failures map[string]*failureEntry
@@ -35,7 +40,18 @@ type Auth struct {
 
 // New returns the guard for the hidden path base.
 func New(state *State, base, nonce string) *Auth {
-	return &Auth{state: state, base: base, nonce: nonce, now: time.Now, failures: make(map[string]*failureEntry)}
+	return &Auth{
+		state:      state,
+		base:       base,
+		baseSlash:  base + "/",
+		apiPrefix:  base + "/api/",
+		loginPath:  base + "/login",
+		logoutPath: base + "/logout",
+		setupPath:  base + "/setup",
+		nonce:      nonce,
+		now:        time.Now,
+		failures:   make(map[string]*failureEntry),
+	}
 }
 
 // Allowed reports whether the request may reach a protected handler.
@@ -46,7 +62,7 @@ func (a *Auth) Allowed(c fiber.Ctx) error {
 			return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "authentication required"})
 		}
 		if c.Method() == fiber.MethodGet {
-			return c.Redirect().To(a.base + "/setup")
+			return c.Redirect().To(a.setupPath)
 		}
 	}
 	if a.sessionValid(c.Cookies(CookieSession)) {
@@ -55,7 +71,7 @@ func (a *Auth) Allowed(c fiber.Ctx) error {
 	if a.isAPI(c) {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "authentication required"})
 	}
-	return c.Redirect().To(a.base + "/login?next=" + url.QueryEscape(c.Path()))
+	return c.Redirect().To(a.loginPath + "?next=" + url.QueryEscape(c.Path()))
 }
 
 // CSRF guards state-changing requests except the login/logout/setup forms,
@@ -66,10 +82,9 @@ func (a *Auth) CSRF() fiber.Handler {
 		case fiber.MethodGet, fiber.MethodHead, fiber.MethodOptions:
 			return c.Next()
 		}
-		for _, exempt := range []string{a.base + "/login", a.base + "/logout", a.base + "/setup"} {
-			if c.Path() == exempt {
-				return c.Next()
-			}
+		path := c.Path()
+		if path == a.loginPath || path == a.logoutPath || path == a.setupPath {
+			return c.Next()
 		}
 		if a.csrfValid(c) {
 			return c.Next()
@@ -194,5 +209,5 @@ func newToken() string {
 }
 
 func (a *Auth) isAPI(c fiber.Ctx) bool {
-	return strings.HasPrefix(c.Path(), a.base+"/api/")
+	return strings.HasPrefix(c.Path(), a.apiPrefix)
 }

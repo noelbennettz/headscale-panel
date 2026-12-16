@@ -179,3 +179,36 @@ func parseExpiryTime(value string) (time.Time, error) {
 	}
 	return at, nil
 }
+
+// acceptsGzip reports whether an Accept-Encoding header allows gzip. An
+// explicit gzip entry wins over the wildcard, and q=0 refuses the coding.
+func acceptsGzip(header string) bool {
+	explicit, allowed, wildcard := false, false, false
+	for _, part := range strings.Split(header, ",") {
+		token, params, _ := strings.Cut(part, ";")
+		token = strings.TrimSpace(strings.ToLower(token))
+		if token == "" {
+			continue
+		}
+		q := 1.0
+		for _, param := range strings.Split(params, ";") {
+			key, value, ok := strings.Cut(strings.TrimSpace(param), "=")
+			if ok && strings.EqualFold(strings.TrimSpace(key), "q") {
+				if parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64); err == nil {
+					q = parsed
+				}
+			}
+		}
+		switch token {
+		case "gzip", "x-gzip":
+			explicit = true
+			allowed = q > 0
+		case "*":
+			wildcard = q > 0
+		}
+	}
+	if explicit {
+		return allowed
+	}
+	return wildcard
+}

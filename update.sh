@@ -32,8 +32,8 @@ usage: sudo ./update.sh [options]
 By default the latest GitHub release binary is downloaded and its checksum
 verified; --build compiles this checkout and --pull pulls it first. On a host
 install the hidden path (unless --path is given), TLS paths/files, headscale
-config and binary path, DNS records path, timeout, unknown-path response mode
-and admin account are kept;
+config and binary path, DNS records path, timeout, TLS reload interval,
+unknown-path response mode and admin account are kept;
 only the binary, unit file and environment file are rewritten, then the service
 is restarted. Missing tools are reported with a ready-to-copy package command;
 --binary needs neither Go nor curl.

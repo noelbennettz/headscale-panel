@@ -16,8 +16,13 @@ class ApiError extends Error {
 }
 
 function csrf() {
-	const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${CSRF_COOKIE}=([^;]*)`));
-	return match ? decodeURIComponent(match[1]) : "";
+	for (const part of document.cookie.split(";")) {
+		const entry = part.trim();
+		if (entry.startsWith(CSRF_COOKIE + "=")) {
+			return decodeURIComponent(entry.slice(CSRF_COOKIE.length + 1));
+		}
+	}
+	return "";
 }
 
 export async function api(path, { method = "GET", body } = {}) {

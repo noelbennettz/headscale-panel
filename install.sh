@@ -46,8 +46,8 @@ the latest GitHub release binary is downloaded, its SHA-256 checksum verified
 and installed. Without --tls-cert/--tls-key a self-signed certificate for
 --hostname is generated under /etc/headscale-panel/tls. Re-running the
 installer keeps the existing hidden path (unless --path is given), TLS paths,
-headscale config, DNS records path, timeout, unknown-path response mode and
-admin account. External TLS
+headscale config, DNS records path, timeout, TLS reload interval, unknown-path
+response mode and admin account. External TLS
 keys must be readable by headscale-panel. The preflight runs before any file or
 service is changed; missing tools are reported with a ready-to-copy package
 command.
@@ -202,6 +202,7 @@ existing_dns_records=$(read_env HP_DNS_RECORDS_PATH)
 existing_hs_bin=$(read_env HP_HEADSCALE_BIN)
 existing_hs_config=$(read_env HP_HEADSCALE_CONFIG)
 existing_timeout=$(read_env HP_HEADSCALE_TIMEOUT)
+existing_tls_reload_interval=$(read_env HP_TLS_RELOAD_INTERVAL)
 existing_unknown_path=$(read_env HP_UNKNOWN_PATH)
 [[ -n $dns_records ]] || dns_records=$existing_dns_records
 [[ -n $listen ]] || listen=$existing_listen
@@ -209,6 +210,7 @@ existing_unknown_path=$(read_env HP_UNKNOWN_PATH)
 [[ -n $headscale_bin ]] || headscale_bin=${existing_hs_bin:-headscale}
 [[ -n $headscale_config ]] || headscale_config=${existing_hs_config:-/etc/headscale/config.yaml}
 timeout_value=${existing_timeout:-15s}
+tls_reload_interval_value=${existing_tls_reload_interval:-30s}
 if [[ -z $unknown_path ]]; then
 	case ${existing_unknown_path:-404} in
 	404 | 444) unknown_path=${existing_unknown_path:-404} ;;
@@ -594,6 +596,7 @@ HP_HEADSCALE_BIN=$headscale_bin
 HP_HEADSCALE_CONFIG=$cfg_value
 HP_DNS_RECORDS_PATH=$dns_records
 HP_HEADSCALE_TIMEOUT=$timeout_value
+HP_TLS_RELOAD_INTERVAL=$tls_reload_interval_value
 HP_UNKNOWN_PATH=$unknown_path
 EOF
 )

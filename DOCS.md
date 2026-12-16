@@ -149,9 +149,9 @@ signs every session out.
 **Go/Fiber backend** (`main.go`, `internal/`)
 
 - `main.go` — assembly: reads the environment, opens the state directory,
-  generates the CSP nonce, loads the TLS pair, wires the certificate store and
-  `SIGHUP`/`SIGTERM` handling, builds the Fiber app and serves it on a
-  `tls.NewListener` (TLS 1.2+, HTTP/1.1).
+  generates the CSP nonce, loads the TLS pair, wires the certificate store with
+  its file watcher and `SIGHUP`/`SIGTERM` handling, builds the Fiber app and
+  serves it on a `tls.NewListener` (TLS 1.2+, HTTP/1.1).
 - `internal/config` — reads and validates the `HP_*` environment variables.
 - `internal/auth` — one admin credential (`admin.hash` argon2id, `admin.user`),
   the in-memory one-time setup token, HMAC-signed session cookies, the
@@ -313,7 +313,8 @@ What the installer does:
 
 Re-running `install.sh` keeps the existing hidden path (unless `--path` is
 given), listen address, TLS paths, Headscale config and binary path, DNS
-records path, timeout, unknown-path response mode and admin account.
+records path, timeout, TLS reload interval, unknown-path response mode and admin
+account.
 
 ### Update
 
@@ -335,8 +336,9 @@ latest release tarball and verifies its checksum; `--version TAG` pins one,
 PATH` skips both network and Go. It also takes `--prefix DIR`, `--no-systemd`
 and `--install-deps` for test installs; before pulling, downloading or building
 it reports missing tools with the same package hints.
-`systemctl reload headscale-panel` sends `SIGHUP` and reloads the TLS
-certificate without restarting.
+`systemctl reload headscale-panel` sends `SIGHUP` and applies a renewed TLS
+certificate immediately; changed certificate files are also picked up on their
+own (see [TLS](#tls)).
 
 ### Local test install
 
@@ -386,6 +388,7 @@ All settings are environment variables read from
 | `HP_LISTEN` | `:8443` | TLS listen address |
 | `HP_TLS_CERT` | required | PEM certificate (full chain) |
 | `HP_TLS_KEY` | required | PEM private key |
+| `HP_TLS_RELOAD_INTERVAL` | `30s` | How often the certificate and key files are checked for changes; any non-negative Go duration, `0` disables the watcher (`SIGHUP` and Settings reload still work) |
 | `HP_PATH` | required | Hidden path prefix: `/` plus 16–128 letters, digits, `_` or `-`; one segment, no trailing slash; set with `--path` or edit `panel.env` |
 | `HP_STATE_DIR` | `/var/lib/headscale-panel` | Directory for `admin.hash` and `admin.user`, and temporary policy files |
 | `HP_HEADSCALE_BIN` | `headscale` | Headscale CLI binary |
@@ -396,19 +399,23 @@ All settings are environment variables read from
 
 The process refuses to start when `HP_PATH` is missing or weak, when TLS files
 are unset, when the certificate pair cannot be loaded, when
-`HP_HEADSCALE_TIMEOUT` is not a positive duration, or when `HP_UNKNOWN_PATH` is
-neither `404` nor `444`.
+`HP_HEADSCALE_TIMEOUT` is not a positive duration, when
+`HP_TLS_RELOAD_INTERVAL` is not a non-negative duration, or when
+`HP_UNKNOWN_PATH` is neither `404` nor `444`.
 
 ## TLS
 
 The panel terminates TLS itself: it loads `HP_TLS_CERT` and `HP_TLS_KEY` at
-startup, serves TLS 1.2+ over HTTP/1.1, and has no plain-HTTP listener. `SIGHUP`
-(or **Reload certificate** in Settings, which calls the same loader) reloads
-both files; if the new pair fails to load the old certificate stays in service
-and an error is logged. No port 80 redirect is served, so `/` reveals nothing on
-either scheme. A self-signed installer certificate produces browser warnings
-until replaced. External certificate/key files must be readable by the
-`headscale-panel` user.
+startup, serves TLS 1.2+ over HTTP/1.1, and has no plain-HTTP listener. It
+checks both files for content changes every `HP_TLS_RELOAD_INTERVAL` (default
+`30s`) and swaps in a renewed pair without a restart, so ACME renewals take
+effect on their own. `SIGHUP` or **Reload certificate** in Settings applies a
+change immediately. A missing, half-written or mismatched pair keeps the old
+certificate in service, logs the error once and is retried when the files
+change again; the watcher logs successful reloads. No port 80 redirect is
+served, so `/` reveals nothing on either scheme. A self-signed installer
+certificate produces browser warnings until replaced. External certificate/key
+files must be readable by the `headscale-panel` user.
 
 ## Hidden path and response headers
 
@@ -518,9 +525,9 @@ systemctl restart headscale-panel     # after env/config permission changes
 systemctl reload headscale-panel      # SIGHUP: reload TLS certificate only
 ```
 
-The panel logs startup (URL, setup link when pending, version) and TLS reload
-results; it does not log request or response bodies. Headscale's own log is
-separate.
+The panel logs startup (URL, setup link when pending, version) and certificate
+reload results, automatic or manual; it does not log request or response
+bodies. Headscale's own log is separate.
 
 ### Backups
 
@@ -530,8 +537,9 @@ Back up what the panel cannot regenerate:
   hash is the admin credential; restoring it restores the old password. Restart
   the service after restoring state.
 - `/etc/headscale-panel` — `panel.env` (hidden path, listen address, paths,
-  timeout, unknown-path response mode) and generated TLS files under `tls/`.
-  Keep mode 0640 for `panel.env` and `root:headscale-panel` on it.
+  timeout, TLS reload interval, unknown-path response mode) and generated TLS
+  files under `tls/`. Keep mode 0640 for `panel.env` and `root:headscale-panel`
+  on it.
 - Any external certificate/key paths named in `panel.env`, and the
   `dns.extra_records_path` JSON file if used.
 
@@ -543,8 +551,8 @@ service user cannot read them.
 
 The default install stores its pair under `/etc/headscale-panel/tls/`, and
 `panel.env` points there. Point certbot's deploy hook at those files so renewal
-needs no manual copy; the hook makes the copy readable by the service user and
-reloads the certificate:
+needs no manual copy; the hook only makes the copy readable by the service user,
+because the panel picks up changed files on its own:
 
 ```sh
 # /etc/letsencrypt/renewal-hooks/deploy/headscale-panel.sh
@@ -552,10 +560,13 @@ reloads the certificate:
 set -e
 install -m 0644 /etc/letsencrypt/live/panel.example.com/fullchain.pem /etc/headscale-panel/tls/cert.pem
 install -m 0640 -g headscale-panel /etc/letsencrypt/live/panel.example.com/privkey.pem /etc/headscale-panel/tls/key.pem
-systemctl reload headscale-panel
 ```
 
-Make the hook executable (`chmod 0755`). If you installed with
+The panel swaps in the new pair within `HP_TLS_RELOAD_INTERVAL` (default 30s);
+`systemctl reload headscale-panel` applies it immediately. Pointing
+`HP_TLS_CERT` and `HP_TLS_KEY` straight at `/etc/letsencrypt/live/…` works the
+same way when the service user can read both files, because certbot updates the
+symlink targets. Make the hook executable (`chmod 0755`). If you installed with
 `--tls-cert`/`--tls-key` pointing at other paths, update those files in place
 instead and make sure the service user can read the key.
 
@@ -568,7 +579,8 @@ rewrites `panel.env` and restarts the service. For other settings, edit
 Changing `HP_PATH` invalidates bookmarks and cookies and the old prefix returns
 empty 404s (or dropped connections with `HP_UNKNOWN_PATH=444`); changing
 `HP_TLS_CERT`/`HP_TLS_KEY` requires the service user to be able to read the new
-files; changing `HP_HEADSCALE_TIMEOUT`, `HP_DNS_RECORDS_PATH` or
+files and content changes are picked up without a restart; changing
+`HP_HEADSCALE_TIMEOUT`, `HP_DNS_RECORDS_PATH`, `HP_TLS_RELOAD_INTERVAL` or
 `HP_UNKNOWN_PATH` takes effect on restart. `update.sh` and a re-run of
 `install.sh` keep the values already written in `panel.env` unless the matching
 option is passed.
@@ -601,7 +613,9 @@ validation rejection
 `users create`/`users rename` flags, policy check-before-set, an empty database
 policy reported as `acl policy not found`, DNS status/save validation/read-only
 handling, machine registration URL/key normalisation and argv, username change,
-TLS reload and meta fields, error extraction and timeouts.
+manual and automatic TLS reload (including a certificate replaced before its
+key), gzip negotiation and compressed responses, versioned module imports,
+meta fields, error extraction and timeouts.
 
 ```sh
 go test ./...
@@ -665,14 +679,20 @@ login URL from the Machines dialog (node joined with "Success.").
   extra records JSON file, and writes it in place (preserving its mode) so
   Headscale's file watcher picks the change up. No record types beyond A and
   AAAA are accepted, matching Headscale's config example.
-- `meta` carries the hidden path and parsed TLS leaf details; the reload
-  endpoint runs the same loader as `SIGHUP` and keeps the old certificate on a
-  bad pair.
+- `meta` carries the hidden path and parsed TLS leaf details; the Settings
+  reload endpoint, `SIGHUP` and the automatic file watcher share one loader
+  that keeps the old certificate on a bad pair. The watcher fingerprints file
+  contents every `HP_TLS_RELOAD_INTERVAL` (default 30s), so in-place writes,
+  timestamp-preserving copies and symlink flips all count.
 - The front end is plain ES modules and hand-written CSS embedded with
-  `go:embed`; there is no build step. Assets are content-hashed in their URLs
-  and served immutable. The page dictionary is merged from
-  `internal/web/i18n/{en,zh-Hans,zh-Hant}.json` at startup and embedded in the
-  document as data.
+  `go:embed`; there is no build step. Every asset URL (including module imports)
+  carries its content hash and is served immutable; the page also emits
+  `modulepreload` links so the module graph loads in parallel. Static assets
+  and the pre-rendered page documents are gzip-compressed once at startup and
+  served with `Vary: Accept-Encoding`; API JSON bodies of 256 bytes or more are
+  gzip-compressed when the client accepts gzip. The page dictionary is merged
+  from `internal/web/i18n/{en,zh-Hans,zh-Hant}.json` at startup and embedded in
+  the document as data.
 
 
 ## FAQ
@@ -727,8 +747,9 @@ the hidden path, `--unknown-path MODE` to switch the response outside it,
 `--version TAG` to pin one, `--build --pull` to pull and build
 this checkout, or `--binary PATH` for a local binary. It keeps the hidden path
 (unless `--path` is given), listen address, TLS paths/files, Headscale config
-and binary path, DNS records path, timeout, unknown-path response mode and admin
-account, rewrites the binary/unit/env and restarts the service. Re-running
+and binary path, DNS records path, timeout, TLS reload interval, unknown-path
+response mode and admin account, rewrites the binary/unit/env and restarts the
+service. Re-running
 `install.sh` preserves the same settings.
 
 ### I forgot the admin password

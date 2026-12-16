@@ -14,11 +14,12 @@ import (
 )
 
 const (
-	DefaultListen    = ":8443"
-	DefaultStateDir  = "/var/lib/headscale-panel"
-	DefaultHeadscale = "headscale"
-	DefaultTimeout   = 15 * time.Second
-	PathPattern      = `^/[A-Za-z0-9_-]{16,128}$`
+	DefaultListen            = ":8443"
+	DefaultStateDir          = "/var/lib/headscale-panel"
+	DefaultHeadscale         = "headscale"
+	DefaultTimeout           = 15 * time.Second
+	DefaultTLSReloadInterval = 30 * time.Second
+	PathPattern              = `^/[A-Za-z0-9_-]{16,128}$`
 
 	// Responses outside the hidden prefix. 444 is nginx's no-response code:
 	// close the connection without a status line, headers or body.
@@ -33,16 +34,17 @@ var pathRE = regexp.MustCompile(PathPattern)
 
 // Config is everything the process needs at start.
 type Config struct {
-	Listen           string
-	TLSCertPath      string
-	TLSKeyPath       string
-	Path             string
-	StateDir         string
-	HeadscaleBin     string
-	HeadscaleConfig  string
-	DNSRecordsPath   string
-	HeadscaleTimeout time.Duration
-	UnknownPath      string
+	Listen            string
+	TLSCertPath       string
+	TLSKeyPath        string
+	Path              string
+	StateDir          string
+	HeadscaleBin      string
+	HeadscaleConfig   string
+	DNSRecordsPath    string
+	HeadscaleTimeout  time.Duration
+	TLSReloadInterval time.Duration
+	UnknownPath       string
 }
 
 // FromEnvironment reads the process environment.
@@ -61,16 +63,17 @@ func FromLookup(lookup func(string) (string, bool)) (Config, error) {
 	}
 
 	cfg := Config{
-		Listen:           get("HP_LISTEN", DefaultListen),
-		TLSCertPath:      get("HP_TLS_CERT", ""),
-		TLSKeyPath:       get("HP_TLS_KEY", ""),
-		Path:             get("HP_PATH", ""),
-		StateDir:         get("HP_STATE_DIR", DefaultStateDir),
-		HeadscaleBin:     get("HP_HEADSCALE_BIN", DefaultHeadscale),
-		HeadscaleConfig:  get("HP_HEADSCALE_CONFIG", ""),
-		DNSRecordsPath:   get("HP_DNS_RECORDS_PATH", ""),
-		HeadscaleTimeout: DefaultTimeout,
-		UnknownPath:      get("HP_UNKNOWN_PATH", UnknownPath404),
+		Listen:            get("HP_LISTEN", DefaultListen),
+		TLSCertPath:       get("HP_TLS_CERT", ""),
+		TLSKeyPath:        get("HP_TLS_KEY", ""),
+		Path:              get("HP_PATH", ""),
+		StateDir:          get("HP_STATE_DIR", DefaultStateDir),
+		HeadscaleBin:      get("HP_HEADSCALE_BIN", DefaultHeadscale),
+		HeadscaleConfig:   get("HP_HEADSCALE_CONFIG", ""),
+		DNSRecordsPath:    get("HP_DNS_RECORDS_PATH", ""),
+		HeadscaleTimeout:  DefaultTimeout,
+		TLSReloadInterval: DefaultTLSReloadInterval,
+		UnknownPath:       get("HP_UNKNOWN_PATH", UnknownPath404),
 	}
 
 	if raw := get("HP_HEADSCALE_TIMEOUT", ""); raw != "" {
@@ -79,6 +82,14 @@ func FromLookup(lookup func(string) (string, bool)) (Config, error) {
 			return Config{}, fmt.Errorf("HP_HEADSCALE_TIMEOUT: %q is not a positive duration (e.g. 15s)", raw)
 		}
 		cfg.HeadscaleTimeout = timeout
+	}
+
+	if raw := get("HP_TLS_RELOAD_INTERVAL", ""); raw != "" {
+		interval, err := time.ParseDuration(raw)
+		if err != nil || interval < 0 {
+			return Config{}, fmt.Errorf("HP_TLS_RELOAD_INTERVAL: %q is not a non-negative duration (e.g. 30s; 0 disables)", raw)
+		}
+		cfg.TLSReloadInterval = interval
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -106,6 +117,9 @@ func (c Config) Validate() error {
 	}
 	if c.HeadscaleTimeout <= 0 {
 		return errors.New("HP_HEADSCALE_TIMEOUT must be positive")
+	}
+	if c.TLSReloadInterval < 0 {
+		return errors.New("HP_TLS_RELOAD_INTERVAL cannot be negative")
 	}
 	if c.UnknownPath != UnknownPath404 && c.UnknownPath != UnknownPath444 {
 		return fmt.Errorf("HP_UNKNOWN_PATH %q must be 404 (empty 404) or 444 (close the connection without a response)", c.UnknownPath)

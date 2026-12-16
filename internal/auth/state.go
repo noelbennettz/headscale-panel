@@ -33,12 +33,13 @@ const (
 type State struct {
 	dir string
 
-	mu           sync.Mutex
-	hash         string
-	user         string
-	setupToken   string
-	setupExpires time.Time
-	now          func() time.Time
+	mu              sync.Mutex
+	hash            string
+	sessionKeyValue []byte
+	user            string
+	setupToken      string
+	setupExpires    time.Time
+	now             func() time.Time
 }
 
 // OpenState creates the state directory if needed and loads what is stored.
@@ -69,6 +70,7 @@ func OpenState(dir string) (*State, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", userFileName, err)
 	}
+	s.sessionKeyValue = deriveSessionKey(s.hash)
 
 	if s.hash == "" {
 		token, err := randomToken(32)
@@ -190,6 +192,7 @@ func (s *State) SetPassword(password string) error {
 	}
 	s.mu.Lock()
 	s.hash = encoded
+	s.sessionKeyValue = deriveSessionKey(encoded)
 	s.mu.Unlock()
 	return nil
 }
@@ -206,11 +209,15 @@ func (s *State) ChangePassword(current, next string) error {
 }
 
 // sessionKey is derived from the stored hash: a password change rotates it and
-// invalidates every cookie signed under the old password.
+// invalidates every cookie signed under the old password. It is cached on load
+// and rotation so verifying a request costs no extra hash.
 func (s *State) sessionKey() []byte {
 	s.mu.Lock()
-	hash := s.hash
-	s.mu.Unlock()
+	defer s.mu.Unlock()
+	return s.sessionKeyValue
+}
+
+func deriveSessionKey(hash string) []byte {
 	sum := sha256.Sum256([]byte("headscale-panel session key v1\x00" + hash))
 	return sum[:]
 }

@@ -20,6 +20,9 @@ export function createTable({
 }) {
 	const state = { query: "", key: initialSort, dir: "asc" };
 	const data = rows;
+	// Filter text is rebuilt only when the table is drawn; typing in the search
+	// box reuses it instead of re-joining every row for every keystroke.
+	const filterText = new WeakMap();
 
 	const body = el("tbody");
 	const table = el("table", { class: "data" }, el("thead"), body);
@@ -79,7 +82,12 @@ export function createTable({
 	function paint() {
 		const visible = data.filter((row) => {
 			if (!state.query) return true;
-			return filter(row).toLowerCase().includes(state.query);
+			let text = filterText.get(row);
+			if (text === undefined) {
+				text = filter(row).toLowerCase();
+				filterText.set(row, text);
+			}
+			return text.includes(state.query);
 		});
 
 		if (sortable && state.key) {

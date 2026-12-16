@@ -31,6 +31,26 @@ func TestFromLookupValid(t *testing.T) {
 	if cfg.UnknownPath != UnknownPath404 {
 		t.Fatalf("unknown path = %q, want default 404", cfg.UnknownPath)
 	}
+	if cfg.TLSReloadInterval != DefaultTLSReloadInterval {
+		t.Fatalf("TLS reload interval = %v, want default %v", cfg.TLSReloadInterval, DefaultTLSReloadInterval)
+	}
+}
+
+func TestFromLookupTLSReloadInterval(t *testing.T) {
+	for raw, want := range map[string]time.Duration{"5s": 5 * time.Second, "0": 0} {
+		cfg, err := FromLookup(lookup(map[string]string{
+			"HP_PATH":                "/0123456789abcdef",
+			"HP_TLS_CERT":            "/c.pem",
+			"HP_TLS_KEY":             "/k.pem",
+			"HP_TLS_RELOAD_INTERVAL": raw,
+		}))
+		if err != nil {
+			t.Fatalf("HP_TLS_RELOAD_INTERVAL=%q: %v", raw, err)
+		}
+		if cfg.TLSReloadInterval != want {
+			t.Fatalf("HP_TLS_RELOAD_INTERVAL=%q => %v, want %v", raw, cfg.TLSReloadInterval, want)
+		}
+	}
 }
 
 func TestFromLookupUnknownPathDrop(t *testing.T) {
@@ -58,14 +78,16 @@ func TestFromLookupRejectsBadSettings(t *testing.T) {
 		key   string
 		value string
 	}{
-		"missing path":  {"HP_PATH", ""},
-		"short path":    {"HP_PATH", "/admin"},
-		"nested path":   {"HP_PATH", "/abc/0123456789abcdef"},
-		"missing cert":  {"HP_TLS_CERT", ""},
-		"missing key":   {"HP_TLS_KEY", ""},
-		"bad timeout":   {"HP_HEADSCALE_TIMEOUT", "soon"},
-		"negative time": {"HP_HEADSCALE_TIMEOUT", "-1s"},
-		"unknown path":  {"HP_UNKNOWN_PATH", "200"},
+		"missing path":    {"HP_PATH", ""},
+		"short path":      {"HP_PATH", "/admin"},
+		"nested path":     {"HP_PATH", "/abc/0123456789abcdef"},
+		"missing cert":    {"HP_TLS_CERT", ""},
+		"missing key":     {"HP_TLS_KEY", ""},
+		"bad timeout":     {"HP_HEADSCALE_TIMEOUT", "soon"},
+		"negative time":   {"HP_HEADSCALE_TIMEOUT", "-1s"},
+		"bad reload":      {"HP_TLS_RELOAD_INTERVAL", "soon"},
+		"negative reload": {"HP_TLS_RELOAD_INTERVAL", "-1s"},
+		"unknown path":    {"HP_UNKNOWN_PATH", "200"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

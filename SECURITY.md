@@ -32,10 +32,12 @@ no per-role access control.
 - **Login throttling.** Five failed attempts from one address lock it out for
   five minutes. Hash verification is constant-time.
 - **TLS.** The panel requires a certificate and key and has no plain-HTTP mode.
-  It does not open port 80 by default. `SIGHUP` and the Settings reload action
-  load the pair again; a bad pair keeps the old one. An external private key
-  must be readable by the `headscale-panel` service user; the installer checks
-  this on a host install.
+  It does not open port 80 by default. It checks the certificate and key files
+  every `HP_TLS_RELOAD_INTERVAL` (default 30s) and swaps in a renewed pair
+  without a restart; `SIGHUP` and the Settings reload action apply a change
+  immediately. A missing, half-written or mismatched pair keeps the old
+  certificate. An external private key must be readable by the
+  `headscale-panel` service user; the installer checks this on a host install.
 
 ## The hidden path is not authentication
 
