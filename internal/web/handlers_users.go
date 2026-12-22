@@ -11,8 +11,12 @@ func (h *handlers) users(c fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusBadGateway, err.Error())
 	}
+	principal := principalOf(c)
 	views := make([]userView, 0, len(users))
 	for _, user := range users {
+		if !principal.AllowsAllHeadscaleUsers() && !principal.CanAccessHeadscaleUser(user.ID) {
+			continue
+		}
 		views = append(views, toUserView(user))
 	}
 	return c.JSON(fiber.Map{"users": views})
@@ -82,11 +86,34 @@ func (h *handlers) keys(c fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusBadGateway, err.Error())
 	}
+	principal := principalOf(c)
 	views := make([]keyView, 0, len(keys))
 	for _, key := range keys {
+		if !principal.AllowsAllHeadscaleUsers() && (key.User == nil || !principal.CanAccessHeadscaleUser(key.User.ID)) {
+			continue
+		}
 		views = append(views, toKeyView(key))
 	}
 	return c.JSON(fiber.Map{"keys": views})
+}
+
+// keyInScope reports whether pre-auth key id belongs to a headscale user in
+// the principal's zones. Unrestricted accounts skip the extra list call.
+func (h *handlers) keyInScope(c fiber.Ctx, id uint64) (bool, error) {
+	principal := principalOf(c)
+	if principal.AllowsAllHeadscaleUsers() {
+		return true, nil
+	}
+	keys, err := h.hs.PreAuthKeys(context.Background())
+	if err != nil {
+		return false, err
+	}
+	for _, key := range keys {
+		if key.ID == id {
+			return key.User != nil && principal.CanAccessHeadscaleUser(key.User.ID), nil
+		}
+	}
+	return false, nil
 }
 
 func (h *handlers) keyCreate(c fiber.Ctx) error {
@@ -102,6 +129,9 @@ func (h *handlers) keyCreate(c fiber.Ctx) error {
 	}
 	if body.UserID == 0 {
 		return fail(c, fiber.StatusBadRequest, "choose a user for the key")
+	}
+	if !principalOf(c).CanAccessHeadscaleUser(body.UserID) {
+		return fail(c, fiber.StatusForbidden, "this account may only create keys for users in its zones")
 	}
 	expiration := body.Expiration
 	if expiration == "" {
@@ -127,6 +157,13 @@ func (h *handlers) keyExpire(c fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
+	allowed, scopeErr := h.keyInScope(c, id)
+	if scopeErr != nil {
+		return fail(c, fiber.StatusBadGateway, scopeErr.Error())
+	}
+	if !allowed {
+		return fail(c, fiber.StatusForbidden, "this account may only manage keys for users in its zones")
+	}
 	if err := h.hs.KeyExpire(context.Background(), id); err != nil {
 		return fail(c, fiber.StatusBadGateway, err.Error())
 	}
@@ -137,6 +174,13 @@ func (h *handlers) keyDelete(c fiber.Ctx) error {
 	id, err := idParam(c)
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	allowed, scopeErr := h.keyInScope(c, id)
+	if scopeErr != nil {
+		return fail(c, fiber.StatusBadGateway, scopeErr.Error())
+	}
+	if !allowed {
+		return fail(c, fiber.StatusForbidden, "this account may only manage keys for users in its zones")
 	}
 	if err := h.hs.KeyDelete(context.Background(), id); err != nil {
 		return fail(c, fiber.StatusBadGateway, err.Error())

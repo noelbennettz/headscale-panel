@@ -102,8 +102,14 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	app.Post(cfg.Path+"/setup", guard.SubmitSetup)
 
 	// Everything else under the prefix needs a session and, for writes, CSRF.
-	api := app.Group(cfg.Path+"/api", guard.Allowed, guard.CSRF())
+	api := app.Group(cfg.Path+"/api", guard.Allowed, guard.CSRF(), h.authorize)
 	api.Get("/meta", h.meta)
+	api.Get("/me", h.me)
+	api.Post("/me/password", h.changeOwnPassword)
+	api.Get("/accounts", h.accounts)
+	api.Post("/accounts", h.accountCreate)
+	api.Put("/accounts/:id", h.accountUpdate)
+	api.Delete("/accounts/:id", h.accountDelete)
 	api.Get("/nodes", h.nodes)
 	api.Post("/nodes/register", h.nodeRegister)
 	api.Post("/nodes/:id/rename", h.nodeRename)
@@ -123,7 +129,6 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	api.Put("/policy", h.policySet)
 	api.Get("/dns", h.dnsStatus)
 	api.Put("/dns/records", h.dnsSaveRecords)
-	api.Post("/settings/password", h.changePassword)
 	api.Post("/settings/username", h.changeUsername)
 	api.Post("/settings/tls/reload", h.tlsReload)
 

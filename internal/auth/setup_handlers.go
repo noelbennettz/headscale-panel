@@ -16,11 +16,11 @@ func (a *Auth) ShowSetup(c fiber.Ctx) error {
 	token := c.Query("token")
 	if !a.state.SetupVerify(token) {
 		return a.render(c, fiber.StatusForbidden, pageData{
-			Base: a.base, Setup: true, Expired: true, Text: text, PickUser: true,
+			Base: a.base, Setup: true, Expired: true, Text: text,
 		})
 	}
 	return a.render(c, fiber.StatusOK, pageData{
-		Base: a.base, Setup: true, PickUser: true, Token: token, CSRF: a.csrfToken(c), Text: text,
+		Base: a.base, Setup: true, Token: token, CSRF: a.csrfToken(c), Text: text,
 	})
 }
 
@@ -36,7 +36,7 @@ func (a *Auth) SubmitSetup(c fiber.Ctx) error {
 	if wait := a.retryAfter(c.IP()); wait > 0 {
 		c.Set(fiber.HeaderRetryAfter, strconv.Itoa(int(wait.Seconds())+1))
 		return a.render(c, fiber.StatusTooManyRequests, pageData{
-			Base: a.base, Setup: true, PickUser: true, RateLimited: true, Text: text,
+			Base: a.base, Setup: true, RateLimited: true, Text: text,
 		})
 	}
 
@@ -44,14 +44,14 @@ func (a *Auth) SubmitSetup(c fiber.Ctx) error {
 	if !a.state.SetupVerify(token) {
 		a.fail(c.IP())
 		return a.render(c, fiber.StatusForbidden, pageData{
-			Base: a.base, Setup: true, PickUser: true, Expired: true, Text: text,
+			Base: a.base, Setup: true, Expired: true, Text: text,
 		})
 	}
 
 	name := strings.TrimSpace(c.FormValue("username"))
 	reject := func(problem string) error {
 		return a.render(c, fiber.StatusBadRequest, pageData{
-			Base: a.base, Setup: true, PickUser: true, Token: token, CSRF: a.csrfToken(c),
+			Base: a.base, Setup: true, Token: token, CSRF: a.csrfToken(c),
 			UsernameValue: name, Problem: problem, Text: text,
 		})
 	}

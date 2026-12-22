@@ -22,6 +22,7 @@ function expiryCell(node) {
 }
 
 export function renderMachines(app) {
+	const canManage = app.can("nodes.manage");
 	const table = createTable({
 		columns: [
 			{
@@ -48,15 +49,15 @@ export function renderMachines(app) {
 		searchPlaceholder: "Filter machines",
 		empty: "No machines yet.",
 		filter: (node) => [node.name, node.hostname, node.user, ...node.addresses, ...node.tags].join(" ").toLowerCase(),
-		rowMenu: (node, anchor) => nodeMenu(app, node, anchor),
+		rowMenu: canManage ? (node, anchor) => nodeMenu(app, node, anchor) : null,
 		onRowClick: (node) => nodeDetailsDialog(app, node),
 		initialSort: "name",
 	});
 
 	return el("div", { class: "stack" },
-		pageHead(t("Machines"), t("Every machine registered with headscale."), [
+		pageHead(t("Machines"), t("Every machine registered with headscale."), canManage ? [
 			button(t("Add machine"), { role: "filled", iconName: "add", onClick: () => nodeRegisterDialog(app) }),
-		]),
+		] : []),
 		table.el,
 	);
 }

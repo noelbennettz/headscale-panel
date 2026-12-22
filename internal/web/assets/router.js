@@ -7,14 +7,21 @@ export const BASE = document.documentElement.dataset.base || "";
 
 const NAV = [
 	{ view: "overview", path: "", label: "Overview", icon: "gauge" },
-	{ view: "machines", path: "machines", label: "Machines", icon: "server" },
-	{ view: "users", path: "users", label: "Users", icon: "users" },
-	{ view: "acl", path: "access-control", label: "Access control", icon: "shield" },
-	{ view: "dns", path: "dns", label: "DNS", icon: "globe" },
-	{ view: "keys", path: "auth-keys", label: "Auth keys", icon: "key" },
+	{ view: "machines", path: "machines", label: "Machines", icon: "server", perm: "nodes.view" },
+	{ view: "users", path: "users", label: "Users", icon: "users", perm: "headscale_users.view" },
+	{ view: "acl", path: "access-control", label: "Access control", icon: "shield", perm: "policy.view" },
+	{ view: "dns", path: "dns", label: "DNS", icon: "globe", perm: "dns.view" },
+	{ view: "keys", path: "auth-keys", label: "Auth keys", icon: "key", perm: "keys.view" },
 	{ section: "Settings" },
-	{ view: "settings", path: "settings", label: "Settings", icon: "settings" },
+	{ view: "settings", path: "settings", label: "Settings", icon: "settings", perm: "settings.view" },
+	{ view: "account", path: "account", label: "My account", icon: "user" },
+	{ section: "Administration" },
+	{ view: "accounts", path: "panel-users", label: "Panel users", icon: "lock", perm: "accounts.manage" },
 ];
+
+export const VIEW_PERMISSIONS = Object.fromEntries(
+	NAV.filter((item) => item.view && item.perm).map((item) => [item.view, item.perm]),
+);
 
 export function resolve(pathname) {
 	let rest = pathname.startsWith(BASE) ? pathname.slice(BASE.length) : pathname;
@@ -39,13 +46,23 @@ export function navigate(path, { replace = false } = {}) {
 	window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-export function renderNav(container, current, counts = {}) {
+export function renderNav(container, current, counts = {}, permissions = []) {
 	container.replaceChildren();
-	for (const item of NAV) {
+	const allowed = (item) => !item.perm || permissions.includes(item.perm);
+	for (let i = 0; i < NAV.length; i++) {
+		const item = NAV[i];
 		if (item.section) {
-			container.append(el("div", { class: "nav-label", text: t(item.section) }));
+			let hasVisible = false;
+			for (let j = i + 1; j < NAV.length && !NAV[j].section; j++) {
+				if (allowed(NAV[j])) {
+					hasVisible = true;
+					break;
+				}
+			}
+			if (hasVisible) container.append(el("div", { class: "nav-label", text: t(item.section) }));
 			continue;
 		}
+		if (!allowed(item)) continue;
 		const link = el("a", {
 			class: `nav-item${item.view === current ? " active" : ""}`,
 			href: href(item.view),

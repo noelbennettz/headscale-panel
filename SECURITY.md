@@ -16,14 +16,27 @@ Every action goes through `headscale` with separate argv entries (no shell is
 involved). As a member of the group that can use headscale's Unix socket and
 read its config, the service user can do what the headscale CLI can do: list
 and delete nodes, rename and expire them, change tags and routes, create users,
-destroy users and mint or revoke pre-auth keys. There is no read-only mode and
-no per-role access control.
+destroy users and mint or revoke pre-auth keys.
 
-- **One admin credential.** The panel stores an argon2id hash (`admin.hash`)
-  and the login name (`admin.user`) in a 0700 state directory, files 0600.
-  Sessions are HMAC-signed cookies scoped to the hidden path, `Secure`,
-  `HttpOnly`, `SameSite=Strict`, valid for 12 hours. Changing the password
-  rotates the signing key and ends every session.
+- **Panel accounts and roles.** The built-in administrator (`admin.hash`
+  argon2id, `admin.user`, files 0600 in a 0700 state directory) always has full
+  permissions. Managed accounts live beside it in `accounts.json` (0600) with
+  argon2id hashes and one of three roles enforced by the panel's API allow list
+  and object checks: administrator (same permissions as the built-in account,
+  including Panel users, Settings, access control and DNS), zone operator
+  (machines and auth keys only for selected Headscale user IDs; lists are
+  filtered and node/key writes re-check the owner's Headscale user) and viewer
+  (read endpoints only; own password change allowed). The roles are a panel
+  access boundary, not an OS or Headscale RBAC boundary: the service user's
+  Unix-socket group still grants the CLI everything.
+- **Sessions.** HMAC-signed cookies scoped to the hidden path, `Secure`,
+  `HttpOnly`, `SameSite=Strict`, valid for 12 hours. Built-in cookies keep the
+  `user|expiry|nonce` payload; managed cookies add a base64 username, account
+  ID and persisted session version. Editing, disabling or deleting a managed
+  account bumps or removes its version, so old cookies stop working on the next
+  request. Changing the built-in password rotates the shared signing key and
+  ends every session; changing its username also signs every account out.
+  Passwords require at least 12 characters.
 - **First start.** With no stored hash the panel mints a one-time setup token,
   prints it once to the service log, and serves only the setup page for an hour
   until a password is chosen. Restarting prints a new token.
@@ -50,7 +63,7 @@ header and no redirect. With `HP_UNKNOWN_PATH=444` the connection is closed
 without any response at all (nginx's 444), so nothing confirms an HTTP server on
 the path. Either way the port still completes a TLS handshake, and this does not
 protect anyone who learns the URL from browser history, a screenshot or a
-reverse proxy log. Authentication is still the admin password.
+reverse proxy log. Authentication is still a panel account password (or the built-in administrator password).
 
 TLS certificates are public too: the SNI name and Certificate Transparency logs
 show that a TLS service exists. Combine the panel with a firewall allowlist or
@@ -94,8 +107,12 @@ bind it to the tailnet interface when that matters.
   only for A/AAAA entries. Headscale applies the change by watching the file.
   The systemd unit adds that file to `ReadWritePaths` when the installer finds
   it writable; otherwise the page is read-only.
-- **No SSO, multi-user roles, browser SSH or machine agent.** There is one
-  admin account.
+- **No SSO, TOTP, recovery codes or browser SSH/machine agent.** Panel accounts
+  are local passwords; there is no OIDC/LDAP, per-account TOTP or email invite.
+  Zone scope is by Headscale user (namespace), not by tag or individual node,
+  and viewer/operator restrictions are enforced only for requests through the
+  panel; anyone with the headscale Unix socket or the service user's privileges
+  bypasses them.
 - **Self-signed certificate by default.** When the installer generates one,
   browsers must accept a warning; supply real certificate paths for a public
   deployment.

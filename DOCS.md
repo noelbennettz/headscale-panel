@@ -9,8 +9,9 @@ server on the same host. The page, stylesheet, renderer and three languages are
 embedded; TLS is terminated by the panel itself and nothing exists outside one
 hidden path prefix. It runs as the unprivileged `headscale-panel` user and
 invokes the local `headscale` CLI over its Unix socket with separate argv
-entries. No shell, Node runtime, container or database is involved, and the only
-persistent state is the admin password hash and login name in a 0700 directory.
+entries. No shell, Node runtime, container or database is involved, and the
+persistent state is the built-in administrator's password hash and login name
+plus the optional managed accounts file in a 0700 directory.
 
 <p align="center">
   <img src="screenshot.png" alt="Headscale Panel: light overview with the Headscale sidebar, summary cards and attention card"/>
@@ -43,11 +44,37 @@ surfaces with a white primary in dark mode, white surfaces with a black primary
 in light mode; status colours stay semantic. In light mode cards are light grey
 on white, fields are white with a visible hairline, dialogs and menus are white,
 and the active nav item and tab are a black pill with white text. The sidebar
-carries the Headscale wordmark alone, and the login page follows the system
-preference or the stored panel theme. The Material 3 layer is
-a token and component override near the end of the base stylesheet from
-`amneziawg-ui`, followed by a small light-mode clarity layer. The page set
-follows headplane.
+carries the Headscale wordmark alone and the signed-in account chip with its
+role. The login page follows the system preference or the stored panel theme:
+a split layout with a semantic tailnet illustration on the left (laptop,
+phone, router, server, cloud and NAS nodes around a Headscale hub) and a
+Pocket ID-like sign-in card on the right. The Material 3 layer is a token and
+component override near the end of the base stylesheet from `amneziawg-ui`,
+followed by a small light-mode clarity layer. The page set follows headplane.
+
+### Panel users and roles
+
+The built-in administrator is created on first start and always has every
+permission. Administrators (including managed ones) can open **Panel users** and
+create additional panel accounts; each account has one of three roles:
+
+| Role | Permissions |
+| --- | --- |
+| Administrator | Everything the built-in administrator can do: machines, Headscale users, auth keys, access control, DNS, Settings and panel users. |
+| Zone operator | View and operate machines and auth keys only for the selected zones (Headscale users). Headscale's Users page lists those zones read-only; Access control, DNS, Settings and Panel users are closed to it. |
+| Viewer | Read-only view of every data page (Overview, Machines, Users, Access control, DNS, Auth keys, Settings) and no write endpoint. |
+
+An operator must name at least one existing Headscale user as its zone; every
+list (nodes, users, keys, overview figures and attention table) is filtered to
+those user IDs, node and key mutations check the object's owner, registration
+and key creation require a zone target, and global operations return 403.
+Every role can change its own password on **My account**; doing so ends that
+account's sessions. Editing, disabling or deleting a managed account ends its
+sessions on the next request. Changing the built-in administrator's password or
+username rotates the session key and signs every account out. Password hashes
+are argon2id; passwords need at least 12 characters. The API enforces every
+role with an allow list and object checks; the interface hides controls and
+shows a "No access" page for closed routes.
 
 ### Overview
 
@@ -55,7 +82,8 @@ Four figures — machines with online/total, users, active auth keys (unused and
 unexpired) with total, and the Headscale version with panel version — followed
 by a table of machines that are expired or expire within seven days. When none
 need attention the table is replaced by a "Nothing needs attention" state; row
-names link to Machines.
+names link to Machines. For a zone operator every figure and row covers only
+the machines and users in its zones.
 
 ### Machines
 
@@ -68,13 +96,18 @@ Approved routes, Delete. Confirmation dialogs cover log out and delete.
 up` (or the bare `hskey-authreq-…` key) and an owner user, then runs
 `headscale auth register`; the URL's `/register/<key>` segment is extracted
 before the CLI call. Approved routes are edited as checkboxes over the machine's
-available and already approved routes.
+available and already approved routes. The page and row actions are shown to
+administrators and zone operators (limited to their zones); a viewer gets the
+table and detail dialog without write controls.
 
 ### Users
 
 Headscale users with machine counts; add a user (optional display name and
 email), rename a user, and delete a user after confirmation (Headscale's
-`users destroy` also removes that user's pre-auth keys).
+`users destroy` also removes that user's pre-auth keys). Only administrators
+can change these users: a zone operator sees only its own zones read-only and a
+viewer sees every user read-only. Panel sign-in accounts are separate and live
+under **Panel users**.
 
 ### Access control
 
@@ -102,7 +135,9 @@ The editor has four tabs over one buffer:
 Structured edits regenerate the whole text as two-space indented JSON, which
 drops comments and trailing commas; the page says so. A syntax error in the
 file editor blocks the structured tabs until it is fixed, and a failed save
-shows Headscale's message above the tabs.
+shows Headscale's message above the tabs. A viewer sees the same tabs
+read-only: no save, add, edit or delete controls, and the raw editor is locked.
+Zone operators do not see this page.
 
 ### DNS
 
@@ -122,24 +157,48 @@ Names must be DNS labels, values must match the family, duplicate name+type
 pairs are rejected. The installer prints the `chgrp`/`chmod 0660` command when
 the records file is not writable by `headscale-panel`; `--dns-records PATH` sets
 the host path explicitly, and the systemd unit grants write access to that path
-when the file is writable at install time.
+when the file is writable at install time. A viewer sees the page read-only
+without add/edit/delete controls; zone operators do not see it.
 
 ### Auth keys
 
 Lists pre-auth keys with the masked key value Headscale returns. The row menu
 expires or deletes a key. Create key asks for user, expiration (default `1h`),
 reusable, ephemeral and optional tags; the full key is shown once in a dialog
-with a copy button and is never written to the journal.
+with a copy button and is never written to the journal. A zone operator sees
+and manages only keys whose owner is in its zones and can pick only those
+users in the create dialog; a viewer sees the list without controls.
 
 ### Settings
 
-Admin username change (confirmed with the current password), admin password
-change, TLS certificate details (subject, issuer, names, expiry with a days-left
-badge, self-signed flag) with a **Reload certificate** button, and the panel
-facts: admin user, hidden path with a copy button, panel and Headscale versions,
-and the connection state (`Local headscale CLI` or `headscale CLI failed`, with
-the CLI error in the Headscale version row). Changing the username or password
-signs every session out.
+Built-in admin username change (confirmed with the current password), TLS
+certificate details (subject, issuer, names, expiry with a days-left badge,
+self-signed flag) with a **Reload certificate** button, and the panel facts:
+admin user, hidden path with a copy button, panel and Headscale versions, and
+the connection state (`Local headscale CLI` or `headscale CLI failed`, with the
+CLI error in the Headscale version row). Changing the username signs every
+session out. Administrators see the username form and reload button; viewers
+see the same facts and certificate details without controls; zone operators do
+not see Settings.
+
+### My account
+
+Every signed-in account can open **My account** to see its username, role,
+zones and sign-in kind (built-in or panel account) and to change its own
+password after proving the current one. A managed account's change bumps its
+session version and ends every cookie it held; the built-in administrator's
+change rotates the session key and signs every account out. Both return to the
+login page.
+
+### Panel users
+
+Administrators only. Lists the built-in administrator (read-only) and every
+managed account with role, zones, active/disabled state and creation time. The
+row menu edits the account (username, role, password, zones, enabled), toggles
+enabled/disabled, or deletes it. The create/edit dialog offers the three roles
+and, for a zone operator, a checkbox list of current Headscale users; at least
+one zone is required. Self-protection refuses disabling, demoting or deleting
+the signed-in account; editing oneself signs the current session out.
 
 
 ## Architecture
@@ -153,10 +212,13 @@ signs every session out.
   its file watcher and `SIGHUP`/`SIGTERM` handling, builds the Fiber app and
   serves it on a `tls.NewListener` (TLS 1.2+, HTTP/1.1).
 - `internal/config` — reads and validates the `HP_*` environment variables.
-- `internal/auth` — one admin credential (`admin.hash` argon2id, `admin.user`),
-  the in-memory one-time setup token, HMAC-signed session cookies, the
-  double-submit CSRF token, the per-IP login limiter and the server-rendered
-  login/setup page (`login.html`, EN/zh-Hans/zh-Hant texts in `texts.go`).
+- `internal/auth` — the built-in admin credential (`admin.hash` argon2id,
+  `admin.user`), the managed account store (`accounts.json`, roles, permissions,
+  zones, generation counter and session versions), the in-memory one-time setup
+  token, HMAC-signed session cookies (legacy built-in cookies and versioned
+  `v2` managed-account cookies), the double-submit CSRF token, the per-IP login
+  limiter and the server-rendered split login/setup page (`login.html`,
+  EN/zh-Hans/zh-Hant texts in `texts.go`).
 - `internal/hsc` — the only place that runs a process: `headscale` with separate
   argv entries, `--config` prepended when configured, optional timeout, JSON
   decoding with empty `null` lists normalised to `[]`, and error extraction from
@@ -165,9 +227,10 @@ signs every session out.
   settings and inline records, and reads/writes the JSON extra-records file in
   place (preserving mode) for A and AAAA records.
 - `internal/web` — hidden-prefix guard, security headers, Fiber routes and JSON
-  handlers over `hsc`/`dnsconf`, TLS leaf inspection and reload, and the
-  embedded panel (`page.html`, `assets/` with vanilla ES modules and CSS,
-  `i18n/{en,zh-Hans,zh-Hant}.json`).
+  handlers over `hsc`/`dnsconf`, route allow-list authorization
+  (`authz.go`) with zone filtering and object checks, account CRUD, TLS leaf
+  inspection and reload, and the embedded panel (`page.html`, `assets/` with
+  vanilla ES modules and CSS, `i18n/{en,zh-Hans,zh-Hant}.json`).
 - `internal/version` — the version string, set at build time with `-ldflags`.
 
 ### Directory layout
@@ -217,8 +280,8 @@ The workflow prunes its own runs before and after the jobs, keeping the newest
 three (`scripts/prune-runs.sh 3`, needs `actions: write`).
 
 ```sh
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 `install.sh` and `update.sh` download the latest release tarball from GitHub by
@@ -368,14 +431,19 @@ https://<host>:8443/<hidden-path>/setup?token=<token>
 The token lives in memory for an hour and dies on restart; the link works once.
 The setup page asks for an admin user name and a password of at least 12
 characters. Only the argon2id hash goes to `admin.hash`, the name to
-`admin.user`. The login page is under `<hidden-path>/login`; a session cookie is
-valid for 12 hours. Changing the password in Settings rotates the session key,
-ends every session and returns to the login page; changing the username also
-invalidates existing sessions.
+`admin.user`. The login page is under `<hidden-path>/login`; it is a split page
+with the tailnet backdrop on the left and the sign-in card on the right, and it
+accepts the built-in administrator or any enabled managed panel account. A
+session cookie is valid for 12 hours. Changing the built-in password (on My
+account) or username (in Settings) rotates the session key, ends every session
+and returns to the login page. Managed accounts live in `accounts.json`; their
+edits bump a persisted session version so old cookies stop working at once.
 
-Forgetting the password: remove `admin.hash` in `/var/lib/headscale-panel` and
-run `systemctl restart headscale-panel`; a new setup link appears in the
-journal.
+Forgetting the built-in password: remove `admin.hash` in
+`/var/lib/headscale-panel` and run `systemctl restart headscale-panel`; a new
+setup link appears in the journal. Managed accounts can be reset or deleted by
+an administrator on Panel users, or by editing/removing `accounts.json` while
+the service is stopped.
 
 
 ## Configuration
@@ -390,7 +458,7 @@ All settings are environment variables read from
 | `HP_TLS_KEY` | required | PEM private key |
 | `HP_TLS_RELOAD_INTERVAL` | `30s` | How often the certificate and key files are checked for changes; any non-negative Go duration, `0` disables the watcher (`SIGHUP` and Settings reload still work) |
 | `HP_PATH` | required | Hidden path prefix: `/` plus 16–128 letters, digits, `_` or `-`; one segment, no trailing slash; set with `--path` or edit `panel.env` |
-| `HP_STATE_DIR` | `/var/lib/headscale-panel` | Directory for `admin.hash` and `admin.user`, and temporary policy files |
+| `HP_STATE_DIR` | `/var/lib/headscale-panel` | Directory for `admin.hash`, `admin.user`, `accounts.json`, and temporary policy files |
 | `HP_HEADSCALE_BIN` | `headscale` | Headscale CLI binary |
 | `HP_HEADSCALE_CONFIG` | empty | Passed as `--config` when set; empty lets Headscale search its default paths. The DNS page reads this file, or `/etc/headscale/config.yaml` when it exists |
 | `HP_DNS_RECORDS_PATH` | empty | Host path of Headscale's `dns.extra_records_path` file when it differs from the path in the config (for example, Headscale in a container) |
@@ -475,27 +543,39 @@ cookie. Errors are `{"error": "..."}`.
 | Method and path | Body / result |
 | --- | --- |
 | `GET /meta` | panel version, admin user, hidden path, Headscale version or `headscale_error`, and TLS leaf info (`tls`) or `tls_error` |
-| `GET /nodes` | `{"nodes": [...]}` with epoch-second timestamps and display name |
+| `GET /me` | signed-in account: username, role, permissions, zones (`headscale_user_ids`), `all_headscale_users`, `builtin` |
+| `POST /me/password` | `{"current": "...", "new": "..."}` changes the signed-in account's password; clears the session cookie |
+| `GET /accounts` | built-in administrator followed by managed accounts (no hashes) |
+| `POST /accounts` | `{"username", "password", "role", "headscale_user_ids"?, "disabled"?}` creates an account; 201 |
+| `PUT /accounts/:id` | partial update of username, password, role, zones or disabled; 400 for self-disable/self-role-change |
+| `DELETE /accounts/:id` | deletes a managed account; refused for the built-in admin and oneself |
+| `GET /nodes` | `{"nodes": [...]}` with epoch-second timestamps and display name; filtered to the operator's zones |
 | `POST /nodes/register` | `{"key": "login URL or hskey-authreq key", "user": "..."}` |
 | `POST /nodes/:id/rename` | `{"name": "..."}` |
 | `POST /nodes/:id/expire` | `{"mode": "now" \| "disable"}` or `{"mode": "at", "at": RFC3339}` |
 | `POST /nodes/:id/tags` | `{"tags": ["tag:..."]}` (at least one) |
 | `POST /nodes/:id/routes` | `{"routes": ["10.0.0.0/8"]}` replaces approved routes |
 | `DELETE /nodes/:id` | deletes the node |
-| `GET /users` | `{"users": [...]}` |
+| `GET /users` | `{"users": [...]}`; filtered to the operator's zones |
 | `POST /users` | `{"name": "...", "display_name"?: "...", "email"?: "..."}` |
 | `POST /users/:id/rename` | `{"name": "..."}` |
 | `DELETE /users/:id` | destroys the user |
-| `GET /keys` | `{"keys": [...]}` with masked keys |
+| `GET /keys` | `{"keys": [...]}` with masked keys; filtered to the operator's zones |
 | `POST /keys` | `{"user_id", "expiration"?: "1h", "reusable", "ephemeral", "tags"}` → `{"key": "full value"}` |
 | `POST /keys/:id/expire`, `DELETE /keys/:id` | expire or delete a key |
 | `GET /policy` | `{"available": bool, "text": HuJSON, "error"?: "..."}` |
 | `PUT /policy` | `{"text": HuJSON}` runs `policy check -f` then `policy set -f`; errors return 400 |
 | `GET /dns` | DNS settings, inline records, records file path, records, `editable`, error fields |
 | `PUT /dns/records` | `{"records": [{"name", "type", "value"}]}` rewrites the records file; 403 when not writable, 400 for no path or validation errors |
-| `POST /settings/password` | `{"current": "...", "new": "..."}`; clears the session cookie |
-| `POST /settings/username` | `{"current_password": "...", "name": "..."}`; clears the session cookie |
+| `POST /settings/username` | `{"current_password": "...", "name": "..."}` changes the built-in admin name; clears the session cookie |
 | `POST /settings/tls/reload` | reloads the configured certificate and key |
+
+Every API call is checked against an allow list keyed by method and route:
+view and write permissions follow the role table above, operator lists are
+filtered to zone user IDs, and node/key writes re-check the object's owner.
+Unknown API routes and routes outside the account's role return 403 with a JSON
+error; the built-in administrator and managed administrators carry every
+permission.
 
 Request values are validated (identifiers, names, tags, CIDR routes, RFC3339
 timestamps, durations) before any Headscale command runs, and no value reaches
@@ -507,8 +587,10 @@ Headscale's message.
 
 `/var/lib/headscale-panel` (0700, owned by the service user) holds:
 
-- `admin.hash` — argon2id PHC string of the admin password (0600).
-- `admin.user` — the admin login name (0600).
+- `admin.hash` — argon2id PHC string of the built-in admin password (0600).
+- `admin.user` — the built-in admin login name (0600).
+- `accounts.json` — managed panel accounts: argon2id hashes, roles, zone IDs,
+  disabled flag, session versions and a forward-only generation counter (0600).
 - short-lived `policy-*.hujson` files while saving a policy.
 
 There is no database and no audit log. Headscale keeps its own users, nodes,
@@ -533,8 +615,9 @@ bodies. Headscale's own log is separate.
 
 Back up what the panel cannot regenerate:
 
-- `/var/lib/headscale-panel` — `admin.hash` and `admin.user` (0700/0600). The
-  hash is the admin credential; restoring it restores the old password. Restart
+- `/var/lib/headscale-panel` — `admin.hash`, `admin.user` and `accounts.json`
+  (0700/0600). The hash is the built-in admin credential; restoring it restores
+  the old password, and `accounts.json` carries the managed accounts. Restart
   the service after restoring state.
 - `/etc/headscale-panel` — `panel.env` (hidden path, listen address, paths,
   timeout, TLS reload interval, unknown-path response mode) and generated TLS
@@ -598,8 +681,10 @@ group.
 
 Remove `/var/lib/headscale-panel/admin.hash` and restart the service to get a
 fresh one-time setup link in the journal; or restore `admin.hash`/`admin.user`
-from backup and restart. Changing the password or username in Settings signs
-every session out.
+from backup and restart. Restoring `accounts.json` restores the managed
+accounts; leaving it out leaves only the built-in administrator. Changing the
+built-in password on My account or the username in Settings signs every account
+out.
 
 ## Tests
 
@@ -607,8 +692,10 @@ every session out.
 
 The unit and HTTP tests build the Fiber app with a fake `headscale` script and
 cover: empty 404 and dropped connections outside the hidden path, setup token
-and login flow, session expiry, password-change invalidation, CSRF refusal,
-validation rejection
+and login flow, session expiry, password-change invalidation, managed account
+store validation/CRUD/roles/scopes/session versions, administrator versus
+viewer versus zone-operator API permissions and out-of-scope refusals, CSRF
+refusal, validation rejection
 (including display name, email and user rename), argv construction,
 `users create`/`users rename` flags, policy check-before-set, an empty database
 policy reported as `acl policy not found`, DNS status/save validation/read-only
@@ -634,11 +721,13 @@ and login, sidebar navigation and the mobile drawer, machine filter/detail/
 rename/tags/approved routes/registration/delete, user create/rename/delete,
 access-control rule and group editing with preview/save and file formatting,
 DNS settings/record add/rejected invalid value, auth-key create/delete,
-certificate reload, dialog fit, no horizontal overflow, and theme display in
-light and dark on desktop, phone and the login page (computed colours,
-contrast, field/card separation, dark cancel-button separation, neutral badges,
-no sidebar logo or favicon, localStorage persistence, and CSP-enabled login
-boot).
+certificate reload, Panel users create/delete with a viewer and a zoned
+operator signing in to check hidden controls, scoped lists and the No access
+page, dialog fit, no horizontal overflow, and theme display in light and dark
+on desktop, phone and the split login page (left backdrop/right card geometry,
+computed colours, contrast, field/card separation, dark cancel-button
+separation, neutral badges, no sidebar logo or favicon, localStorage
+persistence, and CSP-enabled login boot).
 Browser console and page errors fail the test.
 
 ```sh
@@ -653,7 +742,11 @@ A local verification run against a real Headscale v0.29.7 container (dedicated
 user, socket 0770, config 0640, `policy.mode: database`, shared extra-records
 file) covered setup, login, structured ACL edits, DNS settings and records,
 certificate reload, username change, and registering a real `tailscale up`
-login URL from the Machines dialog (node joined with "Success.").
+login URL from the Machines dialog (node joined with "Success."). A later run
+against the Headscale v0.29.7 binary verified managed accounts end to end:
+creating non-administrator accounts, zone-operator node/key scope and refusals,
+viewer read-only API access and self password change, and immediate session
+invalidation after disabling an account.
 
 ## Implementation notes
 
@@ -672,6 +765,12 @@ login URL from the Machines dialog (node joined with "Success.").
   uses `users rename -i <id> --new-name <name>`. Machine registration extracts
   the auth id from a `/register/<id>` URL (or accepts a bare key) and runs
   `headscale auth register --user <user> --auth-id <id>`.
+- Managed sessions carry `v2|base64url(user)|expiry|nonce|version|account-id`
+  signed with the same HMAC key (derived from the built-in hash); every request
+  reloads the account by ID and checks enabled plus version. Scope checks fetch
+  the node/key owner from Headscale only for restricted accounts, so
+  administrators pay no extra CLI call. Self password changes and Panel user
+  edits clear the cookie; built-in password changes rotate the shared key.
 - The Material 3 layer lives near the end of `internal/web/assets/app.css` as a
   token and component override over the older stylesheet, followed by a small
   light-mode clarity layer for fields, dialogs, menus and active pills.
@@ -769,8 +868,9 @@ until the tests and a real check cover it.
 ### Is the hidden path authentication?
 
 No. It keeps the panel out of scanner results; anyone who learns the URL still
-needs the admin password. Bind the panel to a tailnet interface or firewall it
-when the network matters, and treat TLS SNI/certificate transparency as public.
+needs a panel account password (or the built-in administrator password). Bind
+the panel to a tailnet interface or firewall it when the network matters, and
+treat TLS SNI/certificate transparency as public.
 
 ## Removal
 

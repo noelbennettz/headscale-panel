@@ -92,3 +92,30 @@ export function emptyState(title, text) {
 		el("p", { text }),
 	);
 }
+
+const ROLE_LABELS = {
+	admin: "Administrator",
+	operator: "Zone operator",
+	viewer: "Viewer",
+};
+
+const ROLE_DESCRIPTIONS = {
+	admin: "Full access, including panel users, settings, access control and DNS.",
+	operator: "Manages machines and auth keys only for the selected zones (headscale users).",
+	viewer: "Read-only access to every page; cannot change anything.",
+};
+
+export function roleLabel(role) {
+	return t(ROLE_LABELS[role] || role);
+}
+
+export function roleDescription(role) {
+	return t(ROLE_DESCRIPTIONS[role] || "");
+}
+
+// zoneNames maps headscale user IDs to their current names; an ID whose user
+// disappeared from headscale still shows as #ID instead of vanishing.
+export function zoneNames(app, ids) {
+	const byId = new Map((app.state.users || []).map((user) => [Number(user.id), user.name]));
+	return (ids || []).map((id) => byId.get(Number(id)) || `#${id}`);
+}

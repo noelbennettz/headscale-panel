@@ -86,15 +86,21 @@ func TestSessionToken(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	a.now = func() time.Time { return now }
 
-	token := a.issue()
-	if !a.sessionValid(token) {
+	token := a.issueFor(BuiltinPrincipal("admin"))
+	if _, ok := a.sessionPrincipal(token); !ok {
 		t.Fatal("fresh token rejected")
 	}
-	if a.sessionValid(token+"x") || a.sessionValid("") || a.sessionValid("garbage") {
+	if _, ok := a.sessionPrincipal(token + "x"); ok {
 		t.Fatal("malformed token accepted")
 	}
+	if _, ok := a.sessionPrincipal(""); ok {
+		t.Fatal("empty token accepted")
+	}
+	if _, ok := a.sessionPrincipal("garbage"); ok {
+		t.Fatal("garbage token accepted")
+	}
 	a.now = func() time.Time { return now.Add(SessionTTL + time.Second) }
-	if a.sessionValid(token) {
+	if _, ok := a.sessionPrincipal(token); ok {
 		t.Fatal("expired token accepted")
 	}
 
@@ -103,7 +109,7 @@ func TestSessionToken(t *testing.T) {
 	if err := state.ChangePassword("long-enough-password", "another-long-password"); err != nil {
 		t.Fatal(err)
 	}
-	if a.sessionValid(token) {
+	if _, ok := a.sessionPrincipal(token); ok {
 		t.Fatal("session survived a password change")
 	}
 }
@@ -139,7 +145,7 @@ func TestValidateUserName(t *testing.T) {
 	if err := ValidateUserName("admin"); err != nil {
 		t.Fatal(err)
 	}
-	for _, bad := range []string{"", "a b", "a:b", string(make([]byte, 65))} {
+	for _, bad := range []string{"", "a b", "a:b", "a|b", string(make([]byte, 65))} {
 		if err := ValidateUserName(bad); err == nil {
 			t.Errorf("ValidateUserName(%q) passed", bad)
 		}

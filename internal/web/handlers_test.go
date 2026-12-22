@@ -120,10 +120,10 @@ func TestReadAndWriteEndpoints(t *testing.T) {
 		resp.Body.Close()
 	}
 
-	// Unknown API path under the prefix is a JSON 404, not the page.
+	// Unknown API paths are closed by the allow list.
 	req = jsonRequest(http.MethodGet, testBase+"/api/unknown", "", cookies...)
 	resp = h.do(req)
-	if body = bodyText(t, resp); resp.StatusCode != http.StatusNotFound || !strings.Contains(body, `"error"`) {
+	if body = bodyText(t, resp); resp.StatusCode != http.StatusForbidden || !strings.Contains(body, `"error"`) {
 		t.Fatalf("unknown api = %d %s", resp.StatusCode, body)
 	}
 }
@@ -145,7 +145,7 @@ func TestPasswordChange(t *testing.T) {
 	session, csrf := h.setupAndLogin(t)
 	cookies := authCookies(session, csrf)
 
-	req := jsonRequest(http.MethodPost, testBase+"/api/settings/password",
+	req := jsonRequest(http.MethodPost, testBase+"/api/me/password",
 		`{"current":"wrong-password","new":"new-long-password-1"}`, cookies...)
 	req.Header.Set("X-CSRF-Token", csrf)
 	resp := h.do(req)
@@ -154,7 +154,7 @@ func TestPasswordChange(t *testing.T) {
 	}
 	resp.Body.Close()
 
-	req = jsonRequest(http.MethodPost, testBase+"/api/settings/password",
+	req = jsonRequest(http.MethodPost, testBase+"/api/me/password",
 		`{"current":"long-enough-password","new":"new-long-password-1"}`, cookies...)
 	req.Header.Set("X-CSRF-Token", csrf)
 	resp = h.do(req)

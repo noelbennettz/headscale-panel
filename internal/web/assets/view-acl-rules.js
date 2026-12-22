@@ -9,6 +9,7 @@ import { asList, addButton, sectionHead, tableFor, editDeleteMenu } from "./acl-
 import { renderHostsSection, renderAutoApproversSection } from "./view-acl-hosts.js";
 
 export function renderRulesTab(state, policy, update) {
+	const canManage = !state.readOnly;
 	const known = [
 		...Object.keys(policy.groups || {}),
 		...Object.keys(policy.tagOwners || {}),
@@ -21,7 +22,7 @@ export function renderRulesTab(state, policy, update) {
 		{ key: "action", label: "Action", render: (rule) => badge(rule.action || "accept", "accent") },
 		{ key: "src", label: "Sources", render: (rule) => asList(rule.src).join(", ") || "—" },
 		{ key: "dst", label: "Destinations", render: (rule) => asList(rule.dst).join(", ") || "—" },
-	], acls, t("No access rules."), (rule, anchor) => {
+	], acls, t("No access rules."), canManage ? (rule, anchor) => {
 		const index = acls.indexOf(rule);
 		editDeleteMenu(anchor,
 			() => accessRuleDialog(rule, (next) => update((p) => {
@@ -35,7 +36,7 @@ export function renderRulesTab(state, policy, update) {
 				p.acls = list;
 			}),
 		);
-	});
+	} : null);
 
 	const grants = asList(policy.grants);
 	const grantsTable = tableFor([
@@ -44,7 +45,7 @@ export function renderRulesTab(state, policy, update) {
 		{ key: "ip", label: "Ports", render: (grant) => asList(grant.ip).join(", ") || "—" },
 		{ key: "via", label: "Via", render: (grant) => asList(grant.via).join(", ") || "—" },
 		{ key: "app", label: "App", render: (grant) => (grant.app ? badge(t("present"), "violet") : "—") },
-	], grants, t("No grants."), (grant, anchor) => {
+	], grants, t("No grants."), canManage ? (grant, anchor) => {
 		const index = grants.indexOf(grant);
 		editDeleteMenu(anchor,
 			() => grantDialog(grant, (next) => update((p) => {
@@ -58,7 +59,7 @@ export function renderRulesTab(state, policy, update) {
 				p.grants = list;
 			}),
 		);
-	});
+	} : null);
 
 	const sshRules = asList(policy.ssh);
 	const sshTable = tableFor([
@@ -67,7 +68,7 @@ export function renderRulesTab(state, policy, update) {
 		{ key: "dst", label: "Destinations", render: (rule) => asList(rule.dst).join(", ") || "—" },
 		{ key: "users", label: "Users", render: (rule) => asList(rule.users).join(", ") || "—" },
 		{ key: "check", label: "Check period", render: (rule) => rule.checkPeriod || "—" },
-	], sshRules, t("No SSH rules."), (rule, anchor) => {
+	], sshRules, t("No SSH rules."), canManage ? (rule, anchor) => {
 		const index = sshRules.indexOf(rule);
 		editDeleteMenu(anchor,
 			() => sshRuleDialog(rule, (next) => update((p) => {
@@ -81,20 +82,20 @@ export function renderRulesTab(state, policy, update) {
 				p.ssh = list;
 			}),
 		);
-	});
+	} : null);
 
 	return el("div", { class: "stack" },
 		known.length ? el("p", { class: "hint", text: t("Known names: {{.Names}}", { Names: known.join(", ") }) }) : null,
 		sectionHead(t("Access rules"), t("Traffic from sources to destinations."),
-			addButton(t("Add rule"), () => accessRuleDialog(null, (next) => update((p) => { p.acls = [...asList(p.acls), next]; })))),
+			canManage ? addButton(t("Add rule"), () => accessRuleDialog(null, (next) => update((p) => { p.acls = [...asList(p.acls), next]; }))) : null),
 		aclsTable,
 		sectionHead(t("Grants"), t("Access rules with IPs, via routers and app capabilities."),
-			addButton(t("Add grant"), () => grantDialog(null, (next) => update((p) => { p.grants = [...asList(p.grants), next]; })))),
+			canManage ? addButton(t("Add grant"), () => grantDialog(null, (next) => update((p) => { p.grants = [...asList(p.grants), next]; }))) : null),
 		grantsTable,
 		sectionHead(t("SSH rules"), t("Which users may open SSH to which machines."),
-			addButton(t("Add SSH rule"), () => sshRuleDialog(null, (next) => update((p) => { p.ssh = [...asList(p.ssh), next]; })))),
+			canManage ? addButton(t("Add SSH rule"), () => sshRuleDialog(null, (next) => update((p) => { p.ssh = [...asList(p.ssh), next]; }))) : null),
 		sshTable,
-		...renderHostsSection(policy, update),
-		...renderAutoApproversSection(policy, update),
+		...renderHostsSection(policy, update, state.readOnly),
+		...renderAutoApproversSection(policy, update, state.readOnly),
 	);
 }

@@ -21,29 +21,53 @@ const (
 	darkTonal    = "rgb(42, 42, 42)"
 )
 
+const (
+	loginLightPanel = "rgb(244, 244, 245)"
+	loginLightCard  = "rgb(255, 255, 255)"
+	loginLightLine  = "rgb(212, 212, 216)"
+	loginLightBtn   = "rgb(24, 24, 27)"
+	loginDarkPanel  = "rgb(9, 9, 11)"
+	loginDarkCard   = "rgb(17, 17, 19)"
+	loginDarkField  = "rgb(11, 11, 13)"
+	loginDarkBtn    = "rgb(250, 250, 250)"
+)
+
 func TestLoginPageThemes(t *testing.T) {
 	// Light system preference without a stored choice.
 	light := loginContext(t, playwright.ColorSchemeLight)
 	light.visit("/login")
-	light.expectColor("body", "background-color", lightBg)
-	light.expectColor(".card", "background-color", lightCard)
-	light.expectColor("input#username", "background-color", lightTonal)
-	light.expectColor("input#password", "border-color", lightLine)
-	light.expectColor("button[type=submit]", "background-color", lightPrimary)
-	light.expectColor("button[type=submit]", "color", lightBg)
-	if ratio := light.contrast(light.css("body", "color"), lightBg); ratio < 12 {
+	light.expectColor("body", "background-color", loginLightPanel)
+	light.expectColor(".signin-card", "background-color", loginLightCard)
+	light.expectColor("input#username", "background-color", loginLightCard)
+	light.expectColor("input#password", "border-color", loginLightLine)
+	light.expectColor("button[type=submit]", "background-color", loginLightBtn)
+	light.expectColor("button[type=submit]", "color", "rgb(250, 250, 250)")
+	if ratio := light.contrast(light.css("body", "color"), loginLightPanel); ratio < 12 {
 		t.Fatalf("light login text contrast = %.2f", ratio)
 	}
+
+	// The sign-in box sits on the right and the semantic mesh backdrop on the left.
+	showcase, err := light.page.Locator(".showcase").First().BoundingBox()
+	check(t, err)
+	card, err := light.page.Locator(".signin-card").First().BoundingBox()
+	check(t, err)
+	if showcase == nil || card == nil || showcase.X >= card.X || card.X+card.Width > 1440 {
+		t.Fatalf("login layout: showcase=%+v card=%+v, want backdrop left and box right", showcase, card)
+	}
+	if !visible(light.page, ".showcase .mesh svg") {
+		t.Fatal("semantic tailnet mesh backdrop is not visible")
+	}
+	light.assertNoOverflow()
 
 	// Dark system preference, then the panel's stored light theme overrides it
 	// through the nonce'd boot script (BypassCSP is off in these contexts).
 	dark := loginContext(t, playwright.ColorSchemeDark)
 	dark.visit("/login")
-	dark.expectColor("body", "background-color", darkBg)
-	dark.expectColor(".card", "background-color", darkCard)
-	dark.expectColor("input#username", "background-color", darkElevated)
-	dark.expectColor("button[type=submit]", "background-color", lightBg)
-	dark.expectColor("button[type=submit]", "color", darkBg)
+	dark.expectColor("body", "background-color", loginDarkPanel)
+	dark.expectColor(".signin-card", "background-color", loginDarkCard)
+	dark.expectColor("input#username", "background-color", loginDarkField)
+	dark.expectColor("button[type=submit]", "background-color", loginDarkBtn)
+	dark.expectColor("button[type=submit]", "color", "rgb(9, 9, 11)")
 
 	if _, err := dark.page.Evaluate("localStorage.setItem('theme', 'light')"); err != nil {
 		t.Fatal(err)
@@ -51,9 +75,9 @@ func TestLoginPageThemes(t *testing.T) {
 	if _, err := dark.page.Reload(playwright.PageReloadOptions{WaitUntil: playwright.WaitUntilStateDomcontentloaded}); err != nil {
 		t.Fatal(err)
 	}
-	dark.expectColor("body", "background-color", lightBg)
-	dark.expectColor(".card", "background-color", lightCard)
-	dark.expectColor("input#password", "border-color", lightLine)
+	dark.expectColor("body", "background-color", loginLightPanel)
+	dark.expectColor(".signin-card", "background-color", loginLightCard)
+	dark.expectColor("input#password", "border-color", loginLightLine)
 
 	// And stored dark wins over a light system preference.
 	if _, err := light.page.Evaluate("localStorage.setItem('theme', 'dark')"); err != nil {
@@ -62,8 +86,8 @@ func TestLoginPageThemes(t *testing.T) {
 	if _, err := light.page.Reload(playwright.PageReloadOptions{WaitUntil: playwright.WaitUntilStateDomcontentloaded}); err != nil {
 		t.Fatal(err)
 	}
-	light.expectColor("body", "background-color", darkBg)
-	light.expectColor(".card", "background-color", darkCard)
+	light.expectColor("body", "background-color", loginDarkPanel)
+	light.expectColor(".signin-card", "background-color", loginDarkCard)
 	light.noErrors()
 	dark.noErrors()
 }

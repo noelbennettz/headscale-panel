@@ -27,9 +27,9 @@ function sectionHead(title, subtitle, action) {
 	);
 }
 
-function recordsTable(app, status) {
+function recordsTable(app, status, canManage) {
 	const records = status.records || [];
-	const editable = !!status.editable;
+	const editable = !!status.editable && canManage;
 	return createTable({
 		columns: [
 			{ key: "name", label: "Domain", sortValue: (record) => record.name.toLowerCase(), render: (record) => el("span", { class: "mono", text: record.name }) },
@@ -68,6 +68,7 @@ function inlineRecordsTable(records) {
 
 export async function renderDNS(app) {
 	const status = await api("/dns");
+	const canManage = app.can("dns.manage");
 	const head = pageHead(t("DNS"), t("Headscale's DNS settings and extra records."));
 
 	if (!status.available) {
@@ -103,14 +104,16 @@ export async function renderDNS(app) {
 		),
 	);
 
-	const blocks = [head, settingsCard];
+	const blocks = [head];
+	if (!canManage) blocks.push(note(t("Read-only: your role can view DNS settings but not change records.")));
+	blocks.push(settingsCard);
 	const notices = [];
 	if (!status.extra_records_path) {
 		notices.push(note(t("headscale's dns.extra_records_path is not set. Add it to config.yaml (a JSON file path) to edit records here; inline extra_records are shown read-only.")));
 	} else if (status.records_error) {
 		notices.push(note(t("Records file: {{.Error}}", { Error: status.records_error })));
 	}
-	const addButton = status.editable
+	const addButton = status.editable && canManage
 		? button(t("Add record"), { role: "tonal sm", iconName: "add", onClick: () => recordDialog(app, status, -1) })
 		: null;
 
@@ -120,7 +123,7 @@ export async function renderDNS(app) {
 		status.extra_records_path
 			? el("p", { class: "hint", text: t("Path: {{.Path}}", { Path: status.extra_records_path }) })
 			: null,
-		recordsTable(app, status),
+		recordsTable(app, status, canManage),
 	));
 
 	const inline = status.inline_records || [];

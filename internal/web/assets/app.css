@@ -1103,3 +1103,56 @@ pre, .key-box, .policy-editor {
 [data-theme="light"] .empty { background: #ffffff; border: 1px solid #d4d4d4; }
 [data-theme="light"] .card,
 [data-theme="light"] .stat { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06); }
+
+/* ── Account chip and permission pickers ────────────────────────────────── */
+
+.sidebar-user {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	margin: 0 4px 2px;
+	padding: 6px 12px;
+	border-radius: 14px;
+}
+.sidebar-user:empty { display: none; }
+.sidebar-user-avatar {
+	width: 34px;
+	height: 34px;
+	flex: none;
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	background: var(--accent-soft);
+	color: var(--accent);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+[data-theme="light"] .sidebar-user-avatar { color: #000000; }
+.sidebar-user-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.sidebar-user-name {
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--fg);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.sidebar-user-role { font-size: 11px; color: var(--fg-muted); }
+.check-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	gap: 6px 14px;
+	padding: 12px;
+	border-radius: 14px;
+	background: var(--bg-elev);
+}
+.check-grid .switch { min-height: 30px; font-size: 13px; }
+
+/* The M3 button layer sets .btn { display: inline-flex }, which would also
+   show the phone hamburger on desktop; keep it for narrow screens only. */
+.hamburger { display: none; }
+@media (max-width: 900px) {
+	.hamburger { display: inline-flex; }
+}

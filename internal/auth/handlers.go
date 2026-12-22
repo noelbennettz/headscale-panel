@@ -33,7 +33,7 @@ func (a *Auth) ShowLogin(c fiber.Ctx) error {
 		return c.Redirect().To(a.setupPath)
 	}
 	next := a.safeNext(c.Query("next"))
-	if a.sessionValid(c.Cookies(CookieSession)) {
+	if _, ok := a.sessionPrincipal(c.Cookies(CookieSession)); ok {
 		return c.Redirect().To(next)
 	}
 	text := textFor(c.Get(fiber.HeaderAcceptLanguage))
@@ -65,7 +65,8 @@ func (a *Auth) SubmitLogin(c fiber.Ctx) error {
 	}
 
 	username := c.FormValue("username")
-	if username != a.state.AdminUser() || !a.state.VerifyPassword(c.FormValue("password")) {
+	principal, ok := a.authenticate(username, c.FormValue("password"))
+	if !ok {
 		a.fail(c.IP())
 		return a.render(c, fiber.StatusUnauthorized, pageData{
 			Base: a.base, Next: next, CSRF: a.csrfToken(c), Failed: true, Text: text,
@@ -74,8 +75,32 @@ func (a *Auth) SubmitLogin(c fiber.Ctx) error {
 
 	a.succeed(c.IP())
 	a.rotateCSRF(c)
-	a.setSession(c)
+	a.setSession(c, principal)
 	return c.Redirect().To(next)
+}
+
+// authenticate resolves a login against the built-in administrator first and
+// then the managed accounts. A disabled account still spends the password
+// check before being refused.
+func (a *Auth) authenticate(username, password string) (Principal, bool) {
+	if username == a.state.AdminUser() {
+		if a.state.VerifyPassword(password) {
+			return BuiltinPrincipal(username), true
+		}
+		return Principal{}, false
+	}
+	store := a.state.Accounts()
+	if store == nil {
+		return Principal{}, false
+	}
+	account, found := store.Find(username)
+	if !found {
+		return Principal{}, false
+	}
+	if !account.Verify(password) || account.Disabled {
+		return Principal{}, false
+	}
+	return account.Principal(), true
 }
 
 // Logout clears the session cookie.

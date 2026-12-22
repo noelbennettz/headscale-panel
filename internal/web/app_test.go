@@ -26,9 +26,9 @@ if [[ ${1:-} == "--config" ]]; then shift 2; fi
 cmd="$1 ${2:-}"
 cmd=${cmd% }
 case "$cmd" in
-  "nodes list") printf '%s\n' '[{"id":1,"name":"laptop-hp","given_name":"laptop","user":{"id":1,"name":"alice"},"ip_addresses":["100.64.0.1"],"online":true,"last_seen":{"seconds":1767225600},"expiry":{"seconds":1800000000},"tags":["tag:mobile"],"approved_routes":["192.168.1.0/24"],"available_routes":["192.168.1.0/24"]}]' ;;
-  "users list") printf '%s\n' '[{"id":1,"name":"alice","created_at":{"seconds":1767000000}}]' ;;
-  "preauthkeys list") printf '%s\n' '[{"id":4,"key":"hskey-auth-xx-***","user":{"id":1,"name":"alice"},"reusable":true,"expiration":{"seconds":1767312000}}]' ;;
+  "nodes list") printf '%s\n' '[{"id":1,"name":"laptop-hp","given_name":"laptop","user":{"id":1,"name":"alice"},"ip_addresses":["100.64.0.1"],"online":true,"last_seen":{"seconds":1767225600},"expiry":{"seconds":1800000000},"tags":["tag:mobile"],"approved_routes":["192.168.1.0/24"],"available_routes":["192.168.1.0/24"]},{"id":2,"name":"phone-bob","given_name":"phone","user":{"id":2,"name":"bob"},"ip_addresses":["100.64.0.2"],"online":false,"last_seen":{"seconds":1767225600},"expiry":{"seconds":1800000000},"tags":["tag:mobile"],"approved_routes":[],"available_routes":[]}]' ;;
+  "users list") printf '%s\n' '[{"id":1,"name":"alice","created_at":{"seconds":1767000000}},{"id":2,"name":"bob","created_at":{"seconds":1767000100}}]' ;;
+  "preauthkeys list") printf '%s\n' '[{"id":4,"key":"hskey-auth-xx-***","user":{"id":1,"name":"alice"},"reusable":true,"expiration":{"seconds":1767312000}},{"id":6,"key":"hskey-auth-yy-***","user":{"id":2,"name":"bob"},"reusable":false,"expiration":{"seconds":1767312000}}]' ;;
   "preauthkeys create") printf '%s\n' '{"id":5,"key":"hskey-auth-full-secret"}' ;;
   version) printf 'headscale version v0.29.7\n' ;;
   "policy get")

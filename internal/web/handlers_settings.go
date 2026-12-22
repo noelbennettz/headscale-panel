@@ -42,23 +42,6 @@ func (h *handlers) policySet(c fiber.Ctx) error {
 	return c.JSON(fiber.Map{"ok": true})
 }
 
-func (h *handlers) changePassword(c fiber.Ctx) error {
-	var body struct {
-		Current string `json:"current"`
-		New     string `json:"new"`
-	}
-	if err := c.Bind().Body(&body); err != nil {
-		return fail(c, fiber.StatusBadRequest, "invalid request body")
-	}
-	if err := h.state.ChangePassword(body.Current, body.New); err != nil {
-		return fail(c, fiber.StatusBadRequest, err.Error())
-	}
-	// The session key derives from the hash, so the old cookie is already
-	// invalid; clear it so the browser does not keep sending it.
-	h.clearSession(c)
-	return c.JSON(fiber.Map{"ok": true})
-}
-
 func (h *handlers) changeUsername(c fiber.Ctx) error {
 	var body struct {
 		CurrentPassword string `json:"current_password"`

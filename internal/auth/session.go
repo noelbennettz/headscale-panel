@@ -20,6 +20,9 @@ const (
 	CSRFHeader    = "X-CSRF-Token"
 	csrfField     = "csrf"
 	SessionTTL    = 12 * time.Hour
+
+	principalKey = "hp_principal"
+	sessionV2    = "v2|"
 )
 
 // Auth answers "is this request allowed" and owns the login and setup pages.
@@ -54,6 +57,12 @@ func New(state *State, base, nonce string) *Auth {
 	}
 }
 
+// PrincipalFrom returns the authenticated principal stored by Allowed.
+func PrincipalFrom(c fiber.Ctx) (Principal, bool) {
+	principal, ok := c.Locals(principalKey).(Principal)
+	return principal, ok
+}
+
 // Allowed reports whether the request may reach a protected handler.
 // Unauthenticated browsers are sent to the login page; API callers get 401.
 func (a *Auth) Allowed(c fiber.Ctx) error {
@@ -65,7 +74,8 @@ func (a *Auth) Allowed(c fiber.Ctx) error {
 			return c.Redirect().To(a.setupPath)
 		}
 	}
-	if a.sessionValid(c.Cookies(CookieSession)) {
+	if principal, ok := a.sessionPrincipal(c.Cookies(CookieSession)); ok {
+		c.Locals(principalKey, principal)
 		return c.Next()
 	}
 	if a.isAPI(c) {
@@ -93,35 +103,74 @@ func (a *Auth) CSRF() fiber.Handler {
 	}
 }
 
-func (a *Auth) sessionValid(token string) bool {
+// sessionPrincipal reports whether token was signed by this guard, names a
+// current account that is still enabled, and has not expired.
+func (a *Auth) sessionPrincipal(token string) (Principal, bool) {
 	if token == "" || a.state.SetupPending() {
-		return false
+		return Principal{}, false
 	}
 	encoded, signature, ok := strings.Cut(token, ".")
 	if !ok {
-		return false
+		return Principal{}, false
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(encoded)
+	payloadBytes, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return false
+		return Principal{}, false
 	}
-	if !hmac.Equal([]byte(signature), []byte(a.sign(string(payload)))) {
-		return false
+	payload := string(payloadBytes)
+	if !hmac.Equal([]byte(signature), []byte(a.sign(payload))) {
+		return Principal{}, false
 	}
-	user, rest, ok := strings.Cut(string(payload), "|")
-	if !ok || user != a.state.AdminUser() {
-		return false
+
+	// Managed cookies: v2|base64url(user)|expiry|nonce|version|account-id.
+	if strings.HasPrefix(payload, sessionV2) && a.state.accounts != nil {
+		parts := strings.Split(payload, "|")
+		if len(parts) == 6 {
+			username, userErr := base64.RawURLEncoding.DecodeString(parts[1])
+			expires, expiryErr := strconv.ParseInt(parts[2], 10, 64)
+			version, versionErr := strconv.ParseUint(parts[4], 10, 64)
+			if userErr == nil && expiryErr == nil && versionErr == nil {
+				if !a.now().Before(time.Unix(expires, 0)) {
+					return Principal{}, false
+				}
+				account, ok := a.state.accounts.ByID(parts[5])
+				if !ok || account.Username != string(username) || account.Disabled || account.SessionVersion != version {
+					return Principal{}, false
+				}
+				return account.Principal(), true
+			}
+		}
 	}
-	deadline, _, _ := strings.Cut(rest, "|")
+
+	// Built-in administrator: user|expiry|nonce (older 2-field cookies too).
+	parts := strings.Split(payload, "|")
+	if len(parts) < 2 || len(parts) > 3 {
+		return Principal{}, false
+	}
+	user, deadline := parts[0], parts[1]
+	if user != a.state.AdminUser() {
+		return Principal{}, false
+	}
 	expires, err := strconv.ParseInt(deadline, 10, 64)
 	if err != nil {
-		return false
+		return Principal{}, false
 	}
-	return a.now().Before(time.Unix(expires, 0))
+	if !a.now().Before(time.Unix(expires, 0)) {
+		return Principal{}, false
+	}
+	return BuiltinPrincipal(user), true
 }
 
-func (a *Auth) issue() string {
-	payload := a.state.AdminUser() + "|" + strconv.FormatInt(a.now().Add(SessionTTL).Unix(), 10) + "|" + newToken()
+func (a *Auth) issueFor(principal Principal) string {
+	expiry := strconv.FormatInt(a.now().Add(SessionTTL).Unix(), 10)
+	nonce := newToken()
+	payload := principal.Username + "|" + expiry + "|" + nonce
+	if !principal.Builtin {
+		payload = sessionV2 + base64.RawURLEncoding.EncodeToString([]byte(principal.Username)) +
+			"|" + expiry + "|" + nonce +
+			"|" + strconv.FormatUint(principal.SessionVersion, 10) +
+			"|" + principal.UserID
+	}
 	return base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + a.sign(payload)
 }
 
@@ -131,11 +180,11 @@ func (a *Auth) sign(payload string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (a *Auth) setSession(c fiber.Ctx) {
+func (a *Auth) setSession(c fiber.Ctx, principal Principal) {
 	now := a.now()
 	c.Cookie(&fiber.Cookie{
 		Name:     CookieSession,
-		Value:    a.issue(),
+		Value:    a.issueFor(principal),
 		Path:     a.base,
 		Expires:  now.Add(SessionTTL),
 		MaxAge:   int(SessionTTL / time.Second),

@@ -93,6 +93,7 @@ async function keyAction(app, key, action) {
 }
 
 export function renderKeys(app) {
+	const canManage = app.can("keys.manage");
 	const table = createTable({
 		columns: [
 			{ key: "id", label: "ID", num: true, sortValue: (key) => key.id, render: (key) => String(key.id) },
@@ -121,16 +122,16 @@ export function renderKeys(app) {
 		searchPlaceholder: "Filter keys",
 		empty: "No auth keys yet.",
 		filter: (key) => [key.id, key.key, key.user, ...(key.tags || [])].join(" ").toLowerCase(),
-		rowMenu: (key, anchor) => menu(anchor, [
+		rowMenu: canManage ? (key, anchor) => menu(anchor, [
 			{ label: t("Expire"), iconName: "logout", do: () => keyAction(app, key, "expire") },
 			{ label: t("Delete"), iconName: "delete", danger: true, do: () => keyAction(app, key, "delete") },
-		]),
+		]) : null,
 	});
 
 	return el("div", { class: "stack" },
-		pageHead(t("Auth keys"), t("Pre-auth keys let a machine join without interactive login."), [
+		pageHead(t("Auth keys"), t("Pre-auth keys let a machine join without interactive login."), canManage ? [
 			button(t("Create key"), { role: "filled", iconName: "add", onClick: () => createKeyDialog(app) }),
-		]),
+		] : []),
 		table.el,
 	);
 }

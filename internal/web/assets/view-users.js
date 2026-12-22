@@ -82,6 +82,7 @@ async function deleteUser(app, user) {
 }
 
 export function renderUsers(app) {
+	const canManage = app.can("headscale_users.manage");
 	const counts = {};
 	for (const node of app.state.nodes) {
 		if (node.user_id) counts[node.user_id] = (counts[node.user_id] || 0) + 1;
@@ -101,16 +102,16 @@ export function renderUsers(app) {
 		searchPlaceholder: "Filter users",
 		empty: "No users yet.",
 		filter: (user) => [user.name, user.display_name, user.email].join(" ").toLowerCase(),
-		rowMenu: (user, anchor) => menu(anchor, [
+		rowMenu: canManage ? (user, anchor) => menu(anchor, [
 			{ label: t("Rename user"), iconName: "edit", do: () => renameUserDialog(app, user) },
 			{ label: t("Delete user"), iconName: "delete", danger: true, do: () => deleteUser(app, user) },
-		]),
+		]) : null,
 	});
 
 	return el("div", { class: "stack" },
-		pageHead(t("Users"), t("Headscale users and the machines they own."), [
+		pageHead(t("Users"), t("Headscale users and the machines they own."), canManage ? [
 			button(t("Add user"), { role: "filled", iconName: "add", onClick: () => addUserDialog(app) }),
-		]),
+		] : []),
 		table.el,
 	);
 }

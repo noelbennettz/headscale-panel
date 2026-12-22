@@ -27,6 +27,7 @@ export async function renderACL(app) {
 
 	const state = {
 		app,
+		readOnly: !app.can("policy.manage"),
 		saved: String(policy.text || "").trimEnd(),
 		buffer: String(policy.text || "").trim() || "{}\n",
 		tab: "rules",
@@ -60,6 +61,7 @@ function buildView(state, head) {
 	}
 
 	function update(transform) {
+		if (state.readOnly) return;
 		const result = parsed();
 		if (result.error) {
 			errorLine.hidden = false;
@@ -88,7 +90,9 @@ function buildView(state, head) {
 
 	function renderFileTab() {
 		const area = textArea({ value: state.buffer, rows: 26 });
+		area.readOnly = state.readOnly;
 		area.addEventListener("input", () => {
+			if (state.readOnly) return;
 			state.buffer = area.value;
 			errorLine.hidden = true;
 		});
@@ -108,7 +112,7 @@ function buildView(state, head) {
 		});
 		return el("div", { class: "stack" },
 			el("p", { class: "muted", text: t("Edit the raw HuJSON. Formatting re-indents and drops comments.") }),
-			el("div", { class: "row-actions" }, format),
+			state.readOnly ? null : el("div", { class: "row-actions" }, format),
 			area,
 		);
 	}
@@ -138,7 +142,7 @@ function buildView(state, head) {
 		body.replaceChildren(renderTab());
 	}
 
-	const save = button(t("Save policy"), {
+	const save = state.readOnly ? null : button(t("Save policy"), {
 		role: "filled",
 		onClick: async () => {
 			try {
@@ -158,7 +162,12 @@ function buildView(state, head) {
 		iconName: "refresh",
 		onClick: () => state.app.refresh(),
 	});
-	const hint = el("span", { class: "hint", text: t("Saving runs headscale policy check, then policy set. Both work only when headscale uses database policy mode. Structured edits drop comments and trailing commas.") });
+	const hint = el("span", {
+		class: "hint",
+		text: state.readOnly
+			? t("Read-only: your role can view the policy but not change it.")
+			: t("Saving runs headscale policy check, then policy set. Both work only when headscale uses database policy mode. Structured edits drop comments and trailing commas."),
+	});
 
 	paint();
 	return el("div", { class: "stack" },

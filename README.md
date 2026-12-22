@@ -13,15 +13,20 @@ whole application lives under one hidden path prefix.
 
 The panel runs as an unprivileged service user and calls the local `headscale`
 CLI over its Unix socket with separate argv entries. No shell, Node runtime,
-container or database is involved; the only persistent state is the admin
-password's argon2id hash and login name in a service-owned 0700 state directory.
-Its pages follow
-headplane: Overview, Machines (registration, tags, routes, expiry), Users,
-Access control (structured rules and groups, diff preview, HuJSON editor), DNS
-(settings and extra records), Auth keys and Settings. The look follows Material
-3 (Android 14) in a black-and-white, Tailscale-like palette: dark surfaces with
-a white primary, light surfaces with a black primary, 20px cards, 28px dialogs,
-pill controls and filled fields. The interface speaks English, Simplified
+container or database is involved; the persistent state is the built-in admin
+password's argon2id hash and login name plus the managed accounts file in a
+service-owned 0700 state directory. Its pages follow headplane: Overview,
+Machines (registration, tags, routes, expiry), Users, Access control (structured
+rules and groups, diff preview, HuJSON editor), DNS (settings and extra
+records), Auth keys, Settings, My account and Panel users. Panel users adds
+three roles beside the always-full built-in administrator: another
+administrator with the same permissions, a zone operator limited to machines
+and auth keys of selected Headscale users (zones), and a read-only viewer. The
+look follows Material 3 (Android 14) in a black-and-white, Tailscale-like
+palette: dark surfaces with a white primary, light surfaces with a black
+primary, 20px cards, 28px dialogs, pill controls and filled fields; the login
+page is a split layout with a tailnet illustration on the left and a Pocket
+ID-like sign-in card on the right. The interface speaks English, Simplified
 Chinese and Traditional Chinese.
 
 <p align="center">
@@ -63,7 +68,7 @@ sudo ./install.sh --hostname panel.example.com
 
 If the preflight names missing OS packages, either run the printed package
 command or let the installer do it with `sudo ./install.sh --install-deps
---hostname panel.example.com`. Pin a version with `--version v0.3.0`; `--build`
+--hostname panel.example.com`. Pin a version with `--version v0.4.0`; `--build`
 builds the checkout with Go 1.26 instead of downloading a release. Pass
 `--path /0123456789abcdef` (16-128 letters, digits, `_` or `-` after `/`) to choose
 the hidden path; otherwise a random 32-hex path is generated and kept across
@@ -134,10 +139,11 @@ under `DIR` and prints the command to run the binary in the foreground; add
 
 ### Losing the admin password
 
-The password cannot be recovered. Remove `admin.hash` from
+The built-in password cannot be recovered. Remove `admin.hash` from
 `/var/lib/headscale-panel`, run `sudo systemctl restart headscale-panel`, and
-the journal prints a new one-time setup link. Changing the password or username
-in Settings signs every session out.
+the journal prints a new one-time setup link. Changing the built-in password on
+My account or the username in Settings signs every account out; managed
+accounts are reset or deleted by an administrator on Panel users.
 
 ## Documentation
 
@@ -154,8 +160,10 @@ in Settings signs every session out.
 
 The panel acts with everything Headscale's CLI can do: delete nodes, destroy
 users, mint pre-auth keys. Run it only on the Headscale host, keep the hidden
-path secret, and treat the admin password as the tailnet's admin password. The
-hidden path hides the panel from scanners; it is not authentication.
+path secret, and treat every administrator password as the tailnet's admin
+password. The hidden path hides the panel from scanners; it is not
+authentication. Viewer and zone-operator limits are enforced by the panel API,
+not by Headscale itself.
 
 ## Licence
 

@@ -160,10 +160,15 @@ func (a *appPage) assertNoOverflow() {
 
 func (a *appPage) login() {
 	a.t.Helper()
+	a.loginAs(adminUser, adminPass)
+}
+
+func (a *appPage) loginAs(username, password string) {
+	a.t.Helper()
 	a.visit("/login")
 	a.waitSelector("#username")
-	a.fill("#username", adminUser)
-	a.fill("#password", adminPass)
+	a.fill("#username", username)
+	a.fill("#password", password)
 	a.click("button[type=submit]")
 	check(a.t, a.page.WaitForURL(baseURL+secretPath+"/"))
 	a.waitSelector("#main .page-head")

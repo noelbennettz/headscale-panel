@@ -1,5 +1,6 @@
-// Package auth guards the panel: one admin credential, a first-run setup
-// token, signed session cookies and a double-submit CSRF token.
+// Package auth guards the panel: the built-in admin credential, managed panel
+// accounts with roles and zones, a first-run setup token, signed session
+// cookies and a double-submit CSRF token.
 //
 // The panel serves TLS itself, so every cookie is Secure without a mode to
 // configure. The admin password is stored as an argon2id hash in the state
@@ -37,6 +38,7 @@ type State struct {
 	hash            string
 	sessionKeyValue []byte
 	user            string
+	accounts        *AccountStore
 	setupToken      string
 	setupExpires    time.Time
 	now             func() time.Time
@@ -51,6 +53,11 @@ func OpenState(dir string) (*State, error) {
 		return nil, fmt.Errorf("protect state directory %s: %w", dir, err)
 	}
 	s := &State{dir: dir, user: DefaultAdminUser, now: time.Now}
+	accounts, err := OpenAccountStore(filepath.Join(dir, accountsFileName))
+	if err != nil {
+		return nil, err
+	}
+	s.accounts = accounts
 
 	if raw, err := os.ReadFile(filepath.Join(dir, hashFileName)); err == nil {
 		s.hash = strings.TrimSpace(string(raw))
@@ -91,8 +98,8 @@ func ValidateUserName(name string) error {
 		return errors.New("the login name cannot be empty")
 	case len(name) > MaxUserName:
 		return fmt.Errorf("the login name is %d bytes, want at most %d", len(name), MaxUserName)
-	case strings.ContainsAny(name, ": \t\r\n"):
-		return errors.New("the login name cannot contain a colon or whitespace")
+	case strings.ContainsAny(name, ":| \t\r\n"):
+		return errors.New("the login name cannot contain a colon, pipe or whitespace")
 	}
 	for _, r := range name {
 		if r < 0x20 || r == 0x7f {
@@ -153,10 +160,19 @@ func (s *State) AdminUser() string {
 	return s.user
 }
 
-// SetUser stores the admin login name.
+// Accounts returns the store of additional panel accounts.
+func (s *State) Accounts() *AccountStore {
+	return s.accounts
+}
+
+// SetUser stores the built-in administrator's login name. A managed account
+// cannot share it, ignoring case, because login resolves names uniquely.
 func (s *State) SetUser(name string) error {
 	if err := ValidateUserName(name); err != nil {
 		return err
+	}
+	if s.accounts != nil && s.accounts.UsernameTaken(name, "") {
+		return fmt.Errorf("the login name %q is already used by a panel user", name)
 	}
 	if err := writeFileAtomic(filepath.Join(s.dir, userFileName), []byte(name+"\n"), 0o600); err != nil {
 		return err

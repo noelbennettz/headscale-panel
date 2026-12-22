@@ -13,6 +13,7 @@ export function createTable({
 	searchPlaceholder = "Filter",
 	empty = "Nothing yet.",
 	rowMenu = null,
+	hasActions = null,
 	onRowClick = null,
 	filter = (row) => true,
 	sortable = true,
@@ -20,6 +21,7 @@ export function createTable({
 }) {
 	const state = { query: "", key: initialSort, dir: "asc" };
 	const data = rows;
+	const showActions = Boolean(rowMenu);
 	// Filter text is rebuilt only when the table is drawn; typing in the search
 	// box reuses it instead of re-joining every row for every keystroke.
 	const filterText = new WeakMap();
@@ -73,7 +75,7 @@ export function createTable({
 			}
 			row.append(th);
 		}
-		row.append(el("th", { class: "actions", "aria-label": t("Actions") }));
+		if (showActions) row.append(el("th", { class: "actions", "aria-label": t("Actions") }));
 		head.append(row);
 	}
 
@@ -105,7 +107,7 @@ export function createTable({
 
 		body.replaceChildren();
 		if (visible.length === 0) {
-			body.append(el("tr", {}, el("td", { colspan: String(columns.length + 1) },
+			body.append(el("tr", {}, el("td", { colspan: String(columns.length + (showActions ? 1 : 0)) },
 				el("p", { class: "muted empty-cell", text: t(empty) }),
 			)));
 		}
@@ -131,7 +133,7 @@ export function createTable({
 				}
 				tr.append(td);
 			}
-			tr.append(el("td", { class: "actions" }, columnActions(row)));
+			if (showActions) tr.append(el("td", { class: "actions" }, columnActions(row)));
 			body.append(tr);
 		}
 
@@ -141,7 +143,7 @@ export function createTable({
 	// columnActions is the overflow button the last column holds: one row's
 	// actions, opened where the operator clicked.
 	function columnActions(row) {
-		if (!rowMenu) return null;
+		if (!rowMenu || (hasActions && !hasActions(row))) return null;
 		const button = el("button", {
 			class: "btn icon ghost sm",
 			type: "button",

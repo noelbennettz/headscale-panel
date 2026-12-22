@@ -37,6 +37,11 @@ This directory is its own Go module, so playwright-go stays out of the root
   file, format), DNS (settings, add record, invalid value rejected, file
   written), Auth keys (full key once, delete), Settings (certificate reload,
   hidden path).
+- `desktop3_test.go` — Panel users (create viewer and zone-scoped operator,
+  built-in row read-only), sign in as the viewer to check read-only pages,
+  absent write controls and the No access page, sign in as the operator to
+  check hidden global pages, zone-filtered Users list and owner selects, then
+  delete both accounts.
 - `mobile_test.go` — 390×844: closed drawer off screen, hamburger opens the
   drawer via `body[data-nav=open]`, navigation closes it, theme toggle, dialogs
   fit the viewport, and every page has no horizontal overflow.
@@ -44,16 +49,17 @@ This directory is its own Go module, so playwright-go stays out of the root
   and dark display checks: body/card/field/dialog/menu/active-nav/tonal-button
   colours and contrast, light fields separated from cards, dark cancel buttons
   separated from dialogs, neutral badges, no sidebar logo or favicon,
-  localStorage persistence, and the login page following `prefers-color-scheme`
-  or the stored panel theme with CSP enabled (proving the nonce'd theme boot
-  script works).
+  localStorage persistence, and the split login page (semantic tailnet backdrop
+  left of the sign-in card) following `prefers-color-scheme` or the stored
+  panel theme with CSP enabled (proving the nonce'd theme boot script works).
 
 ## Authentication
 
 The login page sits at `<hidden-path>/login`, server-rendered plain HTML. The
 helper fills `#username` and `#password` and presses the submit button. The
 first test performs setup from the one-time URL printed into the captured
-process log; later tests log in with the same admin account. Tests share one
+process log; later tests log in with the same admin account, and the Panel-users
+test signs in with the viewer and operator accounts it created. Tests share one
 backend and run in file order, one at a time, never in parallel.
 
 ## Running

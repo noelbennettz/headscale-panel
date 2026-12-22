@@ -20,6 +20,11 @@ type handlers struct {
 	tls   *TLSControl
 }
 
+func principalOf(c fiber.Ctx) auth.Principal {
+	principal, _ := auth.PrincipalFrom(c)
+	return principal
+}
+
 func (h *handlers) meta(c fiber.Ctx) error {
 	result := fiber.Map{
 		"panel_version":     version.Version,
@@ -49,11 +54,34 @@ func (h *handlers) nodes(c fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusBadGateway, err.Error())
 	}
+	principal := principalOf(c)
 	views := make([]nodeView, 0, len(nodes))
 	for _, node := range nodes {
+		if !principal.AllowsAllHeadscaleUsers() && (node.User == nil || !principal.CanAccessHeadscaleUser(node.User.ID)) {
+			continue
+		}
 		views = append(views, toNodeView(node))
 	}
 	return c.JSON(fiber.Map{"nodes": views})
+}
+
+// nodeInScope reports whether id is inside an operator's zones. Unrestricted
+// accounts pay no extra headscale call.
+func (h *handlers) nodeInScope(c fiber.Ctx, id uint64) (bool, error) {
+	principal := principalOf(c)
+	if principal.AllowsAllHeadscaleUsers() {
+		return true, nil
+	}
+	nodes, err := h.hs.Nodes(context.Background())
+	if err != nil {
+		return false, err
+	}
+	for _, node := range nodes {
+		if node.ID == id {
+			return node.User != nil && principal.CanAccessHeadscaleUser(node.User.ID), nil
+		}
+	}
+	return false, nil
 }
 
 func (h *handlers) nodeRegister(c fiber.Ctx) error {
@@ -72,6 +100,23 @@ func (h *handlers) nodeRegister(c fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
+	principal := principalOf(c)
+	if !principal.AllowsAllHeadscaleUsers() {
+		users, listErr := h.hs.Users(context.Background())
+		if listErr != nil {
+			return fail(c, fiber.StatusBadGateway, listErr.Error())
+		}
+		allowed := false
+		for _, candidate := range users {
+			if candidate.Name == user {
+				allowed = principal.CanAccessHeadscaleUser(candidate.ID)
+				break
+			}
+		}
+		if !allowed {
+			return fail(c, fiber.StatusForbidden, "this account may only register machines for users in its zones")
+		}
+	}
 	if err := h.hs.RegisterNode(context.Background(), key, user); err != nil {
 		return fail(c, fiber.StatusBadGateway, err.Error())
 	}
@@ -82,6 +127,13 @@ func (h *handlers) nodeRename(c fiber.Ctx) error {
 	id, err := idParam(c)
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	allowed, scopeErr := h.nodeInScope(c, id)
+	if scopeErr != nil {
+		return fail(c, fiber.StatusBadGateway, scopeErr.Error())
+	}
+	if !allowed {
+		return fail(c, fiber.StatusForbidden, "this account may only manage machines in its zones")
 	}
 	var body struct {
 		Name string `json:"name"`
@@ -103,6 +155,13 @@ func (h *handlers) nodeExpire(c fiber.Ctx) error {
 	id, err := idParam(c)
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	allowed, scopeErr := h.nodeInScope(c, id)
+	if scopeErr != nil {
+		return fail(c, fiber.StatusBadGateway, scopeErr.Error())
+	}
+	if !allowed {
+		return fail(c, fiber.StatusForbidden, "this account may only manage machines in its zones")
 	}
 	var body struct {
 		Mode string `json:"mode"`
@@ -136,6 +195,13 @@ func (h *handlers) nodeTags(c fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
+	allowed, scopeErr := h.nodeInScope(c, id)
+	if scopeErr != nil {
+		return fail(c, fiber.StatusBadGateway, scopeErr.Error())
+	}
+	if !allowed {
+		return fail(c, fiber.StatusForbidden, "this account may only manage machines in its zones")
+	}
 	var body struct {
 		Tags []string `json:"tags"`
 	}
@@ -160,6 +226,13 @@ func (h *handlers) nodeRoutes(c fiber.Ctx) error {
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	}
+	allowed, scopeErr := h.nodeInScope(c, id)
+	if scopeErr != nil {
+		return fail(c, fiber.StatusBadGateway, scopeErr.Error())
+	}
+	if !allowed {
+		return fail(c, fiber.StatusForbidden, "this account may only manage machines in its zones")
+	}
 	var body struct {
 		Routes []string `json:"routes"`
 	}
@@ -180,6 +253,13 @@ func (h *handlers) nodeDelete(c fiber.Ctx) error {
 	id, err := idParam(c)
 	if err != nil {
 		return fail(c, fiber.StatusBadRequest, err.Error())
+	}
+	allowed, scopeErr := h.nodeInScope(c, id)
+	if scopeErr != nil {
+		return fail(c, fiber.StatusBadGateway, scopeErr.Error())
+	}
+	if !allowed {
+		return fail(c, fiber.StatusForbidden, "this account may only manage machines in its zones")
 	}
 	if err := h.hs.NodeDelete(context.Background(), id); err != nil {
 		return fail(c, fiber.StatusBadGateway, err.Error())
