@@ -25,9 +25,9 @@ and auth keys of selected Headscale users (zones), and a read-only viewer. The
 look follows Material 3 (Android 14) in a black-and-white, Tailscale-like
 palette: dark surfaces with a white primary, light surfaces with a black
 primary, 20px cards, 28px dialogs, pill controls and filled fields; the login
-page is a split layout with a tailnet illustration on the left and a Pocket
-ID-like sign-in card on the right. The interface speaks English, Simplified
-Chinese and Traditional Chinese.
+page is a split layout with a brand and one abstract orbit mark on the left and
+a Pocket ID-like sign-in card on the right. The interface speaks English,
+Simplified Chinese and Traditional Chinese.
 
 <p align="center">
   <img src="screenshot.png" alt="Headscale Panel: light overview with the Headscale wordmark in the sidebar, four summary cards and a nothing-needs-attention card"/>

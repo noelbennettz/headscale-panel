@@ -49,6 +49,41 @@ func TestAcceptGzip(t *testing.T) {
 	}
 }
 
+func TestMatchAccessRule(t *testing.T) {
+	cases := []struct {
+		method, path string
+		want         bool
+		permission   string
+	}{
+		{http.MethodGet, "/api/meta", true, ""},
+		{http.MethodPost, "/api/meta", false, ""},
+		{http.MethodGet, "/api/nodes", true, "nodes.view"},
+		{http.MethodPost, "/api/nodes/42/rename", true, "nodes.manage"},
+		{http.MethodPost, "/api/nodes/42/rename/extra", false, ""},
+		{http.MethodPost, "/api/nodes//rename", false, ""},
+		{http.MethodGet, "/api/unknown", false, ""},
+	}
+	for _, tc := range cases {
+		rule, ok := matchAccessRule(tc.method, tc.path)
+		if ok != tc.want || (ok && rule.permission != tc.permission) {
+			t.Errorf("matchAccessRule(%s, %s) = (%q, %v), want permission %q, matched %v",
+				tc.method, tc.path, rule.permission, ok, tc.permission, tc.want)
+		}
+	}
+}
+
+func TestHotPathAllocations(t *testing.T) {
+	header := "gzip, deflate, br"
+	if allocs := testing.AllocsPerRun(100, func() { _ = acceptsGzip(header) }); allocs != 0 {
+		t.Errorf("acceptsGzip allocates %.1f times per call", allocs)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		_, _ = matchAccessRule(http.MethodPost, "/api/settings/tls/reload")
+	}); allocs != 0 {
+		t.Errorf("matchAccessRule allocates %.1f times per call", allocs)
+	}
+}
+
 func TestRewriteModuleImports(t *testing.T) {
 	tags := map[string]string{"dom.js": "abcd1234", "view-acl.js": "0011aabb"}
 	cases := []struct{ in, want string }{

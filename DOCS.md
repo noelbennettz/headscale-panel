@@ -46,8 +46,7 @@ on white, fields are white with a visible hairline, dialogs and menus are white,
 and the active nav item and tab are a black pill with white text. The sidebar
 carries the Headscale wordmark alone and the signed-in account chip with its
 role. The login page follows the system preference or the stored panel theme:
-a split layout with a semantic tailnet illustration on the left (laptop,
-phone, router, server, cloud and NAS nodes around a Headscale hub) and a
+a split layout with the brand and one abstract orbit mark on the left and a
 Pocket ID-like sign-in card on the right. The Material 3 layer is a token and
 component override near the end of the base stylesheet from `amneziawg-ui`,
 followed by a small light-mode clarity layer. The page set follows headplane.
@@ -237,6 +236,7 @@ the signed-in account; editing oneself signs the current session out.
 
 ```text
 main.go                     process assembly, TLS listener and signals
+screenshot.png, login.png   panel overview and login page screenshots used by the docs
 install.sh                  host installer (release binary by default, user, env, TLS, unit, link)
 update.sh                   latest release by default, --build/--pull, keep settings, restart
 uninstall.sh                remove service and files; never touches Headscale
@@ -432,12 +432,16 @@ The token lives in memory for an hour and dies on restart; the link works once.
 The setup page asks for an admin user name and a password of at least 12
 characters. Only the argon2id hash goes to `admin.hash`, the name to
 `admin.user`. The login page is under `<hidden-path>/login`; it is a split page
-with the tailnet backdrop on the left and the sign-in card on the right, and it
-accepts the built-in administrator or any enabled managed panel account. A
+with the brand and abstract mark on the left and the sign-in card on the right,
+and it accepts the built-in administrator or any enabled managed panel account. A
 session cookie is valid for 12 hours. Changing the built-in password (on My
 account) or username (in Settings) rotates the session key, ends every session
 and returns to the login page. Managed accounts live in `accounts.json`; their
 edits bump a persisted session version so old cookies stop working at once.
+
+<p align="center">
+  <img src="login.png" alt="Headscale Panel login page: brand and abstract orbit mark on the left, sign-in card on the right"/>
+</p>
 
 Forgetting the built-in password: remove `admin.hash` in
 `/var/lib/headscale-panel` and run `systemctl restart headscale-panel`; a new
@@ -701,8 +705,9 @@ refusal, validation rejection
 policy reported as `acl policy not found`, DNS status/save validation/read-only
 handling, machine registration URL/key normalisation and argv, username change,
 manual and automatic TLS reload (including a certificate replaced before its
-key), gzip negotiation and compressed responses, versioned module imports,
-meta fields, error extraction and timeouts.
+key), gzip negotiation and compressed responses, zero-allocation checks for
+headers and route matching, versioned module imports, meta fields, error
+extraction and timeouts.
 
 ```sh
 go test ./...
@@ -724,7 +729,7 @@ DNS settings/record add/rejected invalid value, auth-key create/delete,
 certificate reload, Panel users create/delete with a viewer and a zoned
 operator signing in to check hidden controls, scoped lists and the No access
 page, dialog fit, no horizontal overflow, and theme display in light and dark
-on desktop, phone and the split login page (left backdrop/right card geometry,
+on desktop, phone and the split login page (left mark/right card geometry,
 computed colours, contrast, field/card separation, dark cancel-button
 separation, neutral badges, no sidebar logo or favicon, localStorage
 persistence, and CSP-enabled login boot).
@@ -791,7 +796,9 @@ invalidation after disabling an account.
   served with `Vary: Accept-Encoding`; API JSON bodies of 256 bytes or more are
   gzip-compressed when the client accepts gzip. The page dictionary is merged
   from `internal/web/i18n/{en,zh-Hans,zh-Hant}.json` at startup and embedded in
-  the document as data.
+  the document as data. The API route allow-list is compiled into path
+  segments at startup, and `Accept-Encoding` is parsed in place, so both
+  per-request checks allocate nothing on the common path.
 
 
 ## FAQ

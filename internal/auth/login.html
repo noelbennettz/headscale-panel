@@ -13,10 +13,9 @@
 	} catch (e) {}
 </script>
 <style nonce="{{.Nonce}}">
-	/* Split sign-in page: a semantically clear tailnet illustration on the left
-	   and a quiet, Pocket ID-like sign-in card on the right. The right side
-	   follows the panel's stored light/dark theme; the left illustration keeps
-	   its own deep navy palette in both themes. */
+	/* Sign-in page: a quiet split layout — brand and one abstract orbit mark
+	   on the left, a Pocket ID-like sign-in card on the right. Both sides
+	   follow the panel's stored light/dark theme. */
 	:root {
 		color-scheme: dark;
 		--panel: #09090b;
@@ -30,7 +29,6 @@
 		--dim: #71717a;
 		--primary: #fafafa;
 		--on-primary: #09090b;
-		--accent: #818cf8;
 		--error: #fca5a5;
 		--error-bg: rgba(248, 113, 113, 0.12);
 		--error-border: rgba(248, 113, 113, 0.35);
@@ -50,7 +48,6 @@
 			--dim: #71717a;
 			--primary: #18181b;
 			--on-primary: #fafafa;
-			--accent: #4f46e5;
 			--error: #b91c1c;
 			--error-bg: #fef2f2;
 			--error-border: #fecaca;
@@ -70,7 +67,6 @@
 		--dim: #71717a;
 		--primary: #18181b;
 		--on-primary: #fafafa;
-		--accent: #4f46e5;
 		--error: #b91c1c;
 		--error-bg: #fef2f2;
 		--error-border: #fecaca;
@@ -96,34 +92,17 @@
 		min-height: 100dvh;
 	}
 
-	/* Left: semantic backdrop. The mesh graphic and copy say what this panel
-	   manages (a private tailnet of machines) rather than decorating a form. */
+	/* Left: brand and a single abstract mark, no copy. */
 	.showcase {
 		position: relative;
 		overflow: hidden;
 		display: flex;
 		flex-direction: column;
-		justify-content: space-between;
 		gap: 48px;
 		padding: 48px 56px;
-		color: #f8fafc;
-		background:
-			radial-gradient(circle at 14% 16%, rgba(99, 102, 241, 0.42), transparent 42%),
-			radial-gradient(circle at 84% 78%, rgba(20, 184, 166, 0.3), transparent 46%),
-			linear-gradient(145deg, #0b1224 0%, #111a35 46%, #0c2430 100%);
+		background: var(--panel);
+		border-right: 1px solid var(--border);
 	}
-	.showcase::after {
-		content: "";
-		position: absolute;
-		inset: 0;
-		background-image:
-			linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-			linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-		background-size: 44px 44px;
-		mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.75), transparent 72%);
-		pointer-events: none;
-	}
-	.showcase > * { position: relative; z-index: 1; }
 	.show-brand { display: flex; align-items: center; gap: 12px; }
 	.show-brand b { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
 	.show-brand .pill {
@@ -133,53 +112,19 @@
 		text-transform: uppercase;
 		padding: 3px 9px;
 		border-radius: 999px;
-		border: 1px solid rgba(255, 255, 255, 0.24);
-		color: rgba(248, 250, 252, 0.82);
+		border: 1px solid var(--border);
+		color: var(--muted);
 	}
-	.show-copy { max-width: 540px; display: flex; flex-direction: column; gap: 18px; }
-	.show-copy h2 {
-		margin: 0;
-		font-size: clamp(32px, 3.6vw, 48px);
-		line-height: 1.08;
-		font-weight: 650;
-		letter-spacing: -0.03em;
-		text-wrap: balance;
+	.mark {
+		align-self: center;
+		margin: auto 0;
+		width: min(64%, 460px);
+		color: var(--fg);
+		opacity: 0.16;
 	}
-	.show-copy p {
-		margin: 0;
-		max-width: 48ch;
-		font-size: 16px;
-		line-height: 1.6;
-		color: rgba(226, 232, 240, 0.82);
-	}
-	.show-points { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-	.show-points li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: rgba(241, 245, 249, 0.9); }
-	.show-points .dot {
-		width: 20px;
-		height: 20px;
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
-		background: rgba(129, 140, 248, 0.28);
-		border: 1px solid rgba(165, 180, 252, 0.5);
-		flex: none;
-	}
-	.show-points .dot svg { width: 12px; height: 12px; }
-	.mesh {
-		width: 100%;
-		max-width: 620px;
-		align-self: flex-end;
-		margin-top: -24px;
-		opacity: 0.95;
-	}
-	.mesh svg { width: 100%; height: auto; display: block; }
-	.mesh .link { stroke: rgba(165, 180, 252, 0.55); stroke-width: 1.6; stroke-dasharray: 4 5; fill: none; }
-	.mesh .link-strong { stroke: rgba(94, 234, 212, 0.6); stroke-width: 1.8; fill: none; }
-	.mesh .node { fill: rgba(15, 23, 42, 0.78); stroke: rgba(199, 210, 254, 0.5); stroke-width: 1.2; }
-	.mesh .hub { fill: rgba(79, 70, 229, 0.55); stroke: rgba(165, 180, 252, 0.85); stroke-width: 1.4; }
-	.mesh .glyph { fill: none; stroke: #e0e7ff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-	.mesh .label { fill: rgba(224, 231, 255, 0.86); font-size: 11px; font-family: inherit; font-weight: 500; letter-spacing: 0.02em; }
-	.mesh .halo { fill: none; stroke: rgba(129, 140, 248, 0.28); stroke-width: 1; }
+	.mark svg { width: 100%; height: auto; display: block; }
+	.mark .orbit { fill: none; stroke: currentColor; stroke-width: 1.2; }
+	.mark .node { fill: currentColor; }
 
 	/* Right: the sign-in card. */
 	.signin-panel {
@@ -207,18 +152,17 @@
 		background: var(--raised);
 		border: 1px solid var(--border);
 		border-radius: 14px;
-		color: var(--accent);
+		color: var(--fg);
 	}
 	.tile svg { width: 30px; height: 30px; }
 	.signin-card h1 {
-		margin: 0 0 8px;
+		margin: 0 0 24px;
 		font-size: 26px;
 		line-height: 1.2;
 		font-weight: 650;
 		letter-spacing: -0.025em;
 	}
-	.subtitle { margin: 0 0 24px; font-size: 14px; line-height: 1.55; color: var(--muted); }
-	.intro { margin: -4px 0 20px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+	.intro { margin: 0 0 20px; font-size: 14px; line-height: 1.55; color: var(--muted); }
 	.error {
 		margin: 0 0 18px;
 		padding: 11px 14px;
@@ -249,8 +193,8 @@
 	input[type="password"]:hover { border-color: var(--muted); }
 	input[type="text"]:focus,
 	input[type="password"]:focus {
-		border-color: var(--accent);
-		box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+		border-color: var(--fg);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg) 16%, transparent);
 	}
 	button[type="submit"] {
 		width: 100%;
@@ -270,14 +214,12 @@
 	}
 	button[type="submit"]:hover { opacity: 0.9; }
 	button[type="submit"]:active { transform: translateY(1px); }
-	button[type="submit"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-	.foot { margin: 22px 0 0; text-align: center; font-size: 12px; line-height: 1.5; color: var(--dim); }
+	button[type="submit"]:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 
 	@media (max-width: 960px) {
 		.auth-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-		.showcase { padding: 22px 24px; gap: 0; min-height: 0; }
-		.showcase::after { display: none; }
-		.show-copy, .mesh { display: none; }
+		.showcase { padding: 22px 24px; gap: 0; min-height: 0; border-right: 0; border-bottom: 1px solid var(--border); }
+		.mark { display: none; }
 		.signin-panel { align-items: flex-start; padding: 28px 16px 48px; }
 	}
 	@media (max-width: 480px) {
@@ -296,92 +238,16 @@
 			<span class="pill">panel</span>
 		</div>
 
-		<div class="show-copy">
-			<h2>{{.Text.ShowHeadline}}</h2>
-			<p>{{.Text.ShowBlurb}}</p>
-			<ul class="show-points">
-				<li>
-					<span class="dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" focusable="false"><path d="M5 12.5l4.2 4.2L19 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-					<span>{{.Text.ShowPoint1}}</span>
-				</li>
-				<li>
-					<span class="dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" focusable="false"><path d="M5 12.5l4.2 4.2L19 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-					<span>{{.Text.ShowPoint2}}</span>
-				</li>
-				<li>
-					<span class="dot" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" focusable="false"><path d="M5 12.5l4.2 4.2L19 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-					<span>{{.Text.ShowPoint3}}</span>
-				</li>
-			</ul>
-		</div>
-
-		<div class="mesh" aria-hidden="true">
-			<svg viewBox="0 0 620 360" focusable="false">
-				<defs>
-					<radialGradient id="hubGlow" cx="50%" cy="50%" r="50%">
-						<stop offset="0%" stop-color="#818cf8" stop-opacity="0.4"/>
-						<stop offset="100%" stop-color="#818cf8" stop-opacity="0"/>
-					</radialGradient>
-				</defs>
-				<circle cx="310" cy="176" r="150" fill="url(#hubGlow)"/>
-				<circle class="halo" cx="310" cy="176" r="92"/>
-				<circle class="halo" cx="310" cy="176" r="132"/>
-
-				<path class="link-strong" d="M310 176L104 84"/>
-				<path class="link" d="M310 176L512 82"/>
-				<path class="link" d="M310 176L76 286"/>
-				<path class="link-strong" d="M310 176L534 268"/>
-				<path class="link" d="M310 176L304 76"/>
-				<path class="link" d="M310 176L306 294"/>
-				<path class="link" d="M104 84L76 286"/>
-				<path class="link" d="M512 82L534 268"/>
-				<path class="link-strong" d="M104 84L304 76"/>
-				<path class="link-strong" d="M534 268L306 294"/>
-
-				<!-- hub -->
-				<circle class="hub" cx="310" cy="176" r="30"/>
-				<path class="glyph" d="M310 160l12 6.5v13L310 192l-12-6.5v-13L310 160zM310 166v20M298 166.5l12 6.5 12-6.5"/>
-				<text class="label" x="310" y="226" text-anchor="middle" font-weight="600">headscale</text>
-
-				<!-- laptop -->
-				<g>
-					<rect class="node" x="58" y="62" width="92" height="44" rx="10"/>
-					<path class="glyph" d="M86 78h36v14H86zM82 96h44"/>
-					<text class="label" x="104" y="122" text-anchor="middle">laptop</text>
-				</g>
-				<!-- phone -->
-				<g>
-					<rect class="node" x="466" y="58" width="92" height="44" rx="10"/>
-					<rect class="glyph" x="504" y="68" width="16" height="26" rx="3"/>
-					<path class="glyph" d="M510 89h4"/>
-					<text class="label" x="512" y="118" text-anchor="middle">phone</text>
-				</g>
-				<!-- server -->
-				<g>
-					<rect class="node" x="30" y="264" width="92" height="44" rx="10"/>
-					<rect class="glyph" x="58" y="274" width="36" height="10" rx="2"/>
-					<rect class="glyph" x="58" y="288" width="36" height="10" rx="2"/>
-					<text class="label" x="76" y="324" text-anchor="middle">server</text>
-				</g>
-				<!-- database / nas -->
-				<g>
-					<rect class="node" x="488" y="246" width="92" height="44" rx="10"/>
-					<ellipse class="glyph" cx="534" cy="260" rx="14" ry="4.5"/>
-					<path class="glyph" d="M520 260v16c0 2.5 6.3 4.5 14 4.5s14-2 14-4.5v-16M520 268c0 2.5 6.3 4.5 14 4.5s14-2 14-4.5"/>
-					<text class="label" x="534" y="306" text-anchor="middle">nas</text>
-				</g>
-				<!-- exit node / router -->
-				<g>
-					<rect class="node" x="264" y="52" width="80" height="42" rx="10"/>
-					<path class="glyph" d="M288 76c2-5 6-8 16-8s14 3 16 8M304 80v-4"/>
-					<text class="label" x="304" y="108" text-anchor="middle">router</text>
-				</g>
-				<!-- cloud -->
-				<g>
-					<rect class="node" x="264" y="272" width="80" height="42" rx="10"/>
-					<path class="glyph" d="M288 300a7 7 0 0 1 1-13.8 10 10 0 0 1 18.6 2.4A6 6 0 0 1 326 300h-38z"/>
-					<text class="label" x="304" y="330" text-anchor="middle">cloud</text>
-				</g>
+		<div class="mark" aria-hidden="true">
+			<svg viewBox="0 0 480 480" fill="none" focusable="false">
+				<circle class="orbit" cx="240" cy="240" r="54"/>
+				<circle class="orbit" cx="240" cy="240" r="124"/>
+				<circle class="orbit" cx="240" cy="240" r="204"/>
+				<circle class="node" cx="240" cy="240" r="9"/>
+				<circle class="node" cx="240" cy="116" r="5"/>
+				<circle class="node" cx="364" cy="240" r="5"/>
+				<circle class="node" cx="152" cy="328" r="5"/>
+				<circle class="node" cx="36" cy="240" r="4"/>
 			</svg>
 		</div>
 	</aside>
@@ -424,7 +290,6 @@
 			{{end}}
 			{{else}}
 			<h1>{{.Text.LoginTitle}}</h1>
-			<p class="subtitle">{{.Text.LoginSub}}</p>
 			{{if .Failed}}<p class="error" role="alert">{{.Text.Failed}}</p>{{end}}
 			{{if .RateLimited}}<p class="error" role="alert">{{.Text.TooMany}}</p>{{end}}
 			<form method="post" action="{{.Base}}/login">
@@ -442,7 +307,6 @@
 				<button type="submit">{{.Text.SignIn}}</button>
 			</form>
 			{{end}}
-			<p class="foot">{{.Text.Foot}}</p>
 		</section>
 	</main>
 </div>

@@ -73,7 +73,7 @@ jobs:
           go build -trimpath \
             -ldflags "-s -w -X headscale-panel/internal/version.Version=${version}" \
             -o "dist/stage/${name}/headscale-panel" .
-          cp install.sh update.sh uninstall.sh README.md DOCS.md SECURITY.md LICENSE screenshot.png "dist/stage/${name}/"
+          cp install.sh update.sh uninstall.sh README.md DOCS.md SECURITY.md LICENSE screenshot.png login.png "dist/stage/${name}/"
           tar -C dist/stage -czf "dist/${name}.tar.gz" "${name}"
           echo "VERSION=${version}" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4

@@ -55,6 +55,28 @@ var accessRules = []accessRule{
 	{method: fiber.MethodPost, pattern: "/api/settings/tls/reload", permission: auth.PermSettingsManage},
 }
 
+// compiledRule is accessRule with its pattern split at startup, so matching a
+// request allocates nothing on the hot path.
+type compiledRule struct {
+	method     string
+	segments   []string
+	permission string
+}
+
+var compiledRules = compileRules(accessRules)
+
+func compileRules(rules []accessRule) []compiledRule {
+	out := make([]compiledRule, len(rules))
+	for i, rule := range rules {
+		out[i] = compiledRule{
+			method:     rule.method,
+			segments:   strings.Split(strings.Trim(rule.pattern, "/"), "/"),
+			permission: rule.permission,
+		}
+	}
+	return out
+}
+
 // authorize enforces the access table for every authenticated API call.
 func (h *handlers) authorize(c fiber.Ctx) error {
 	principal, ok := auth.PrincipalFrom(c)
@@ -72,31 +94,41 @@ func (h *handlers) authorize(c fiber.Ctx) error {
 	return c.Next()
 }
 
-func matchAccessRule(method, path string) (accessRule, bool) {
-	for _, rule := range accessRules {
-		if rule.method == method && matchPath(rule.pattern, path) {
-			return rule, true
+func matchAccessRule(method, path string) (compiledRule, bool) {
+	path = strings.Trim(path, "/")
+	for i := range compiledRules {
+		rule := &compiledRules[i]
+		if rule.method == method && matchSegments(rule.segments, path) {
+			return *rule, true
 		}
 	}
-	return accessRule{}, false
+	return compiledRule{}, false
 }
 
-// matchPath compares a rule pattern and a request path segment by segment;
-// ":name" matches exactly one non-empty segment.
-func matchPath(pattern, path string) bool {
-	want := strings.Split(strings.Trim(pattern, "/"), "/")
-	got := strings.Split(strings.Trim(path, "/"), "/")
-	if len(want) != len(got) {
-		return false
-	}
-	for i := range want {
-		if strings.HasPrefix(want[i], ":") {
-			if got[i] == "" {
+// matchSegments compares a rule's pattern segments and a trimmed request path
+// segment by segment; ":name" matches exactly one non-empty segment.
+func matchSegments(want []string, path string) bool {
+	for i, segment := range want {
+		var got string
+		if i < len(want)-1 {
+			slash := strings.IndexByte(path, '/')
+			if slash < 0 {
+				return false
+			}
+			got, path = path[:slash], path[slash+1:]
+		} else {
+			if strings.IndexByte(path, '/') >= 0 {
+				return false
+			}
+			got = path
+		}
+		if strings.HasPrefix(segment, ":") {
+			if got == "" {
 				return false
 			}
 			continue
 		}
-		if want[i] != got[i] {
+		if segment != got {
 			return false
 		}
 	}

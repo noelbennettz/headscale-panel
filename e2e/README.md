@@ -49,7 +49,7 @@ This directory is its own Go module, so playwright-go stays out of the root
   and dark display checks: body/card/field/dialog/menu/active-nav/tonal-button
   colours and contrast, light fields separated from cards, dark cancel buttons
   separated from dialogs, neutral badges, no sidebar logo or favicon,
-  localStorage persistence, and the split login page (semantic tailnet backdrop
+  localStorage persistence, and the split login page (abstract orbit mark
   left of the sign-in card) following `prefers-color-scheme` or the stored
   panel theme with CSP enabled (proving the nonce'd theme boot script works).
 

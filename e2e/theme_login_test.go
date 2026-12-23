@@ -42,11 +42,15 @@ func TestLoginPageThemes(t *testing.T) {
 	light.expectColor("input#password", "border-color", loginLightLine)
 	light.expectColor("button[type=submit]", "background-color", loginLightBtn)
 	light.expectColor("button[type=submit]", "color", "rgb(250, 250, 250)")
+	light.expectColor(".tile", "color", "rgb(9, 9, 11)")
+	check(t, light.page.Locator("input#username").Focus())
+	light.page.WaitForTimeout(250) // let the 0.15s focus transition finish
+	light.expectColor("input#username", "border-color", "rgb(9, 9, 11)")
 	if ratio := light.contrast(light.css("body", "color"), loginLightPanel); ratio < 12 {
 		t.Fatalf("light login text contrast = %.2f", ratio)
 	}
 
-	// The sign-in box sits on the right and the semantic mesh backdrop on the left.
+	// The sign-in box sits on the right and the abstract mark on the left.
 	showcase, err := light.page.Locator(".showcase").First().BoundingBox()
 	check(t, err)
 	card, err := light.page.Locator(".signin-card").First().BoundingBox()
@@ -54,8 +58,8 @@ func TestLoginPageThemes(t *testing.T) {
 	if showcase == nil || card == nil || showcase.X >= card.X || card.X+card.Width > 1440 {
 		t.Fatalf("login layout: showcase=%+v card=%+v, want backdrop left and box right", showcase, card)
 	}
-	if !visible(light.page, ".showcase .mesh svg") {
-		t.Fatal("semantic tailnet mesh backdrop is not visible")
+	if !visible(light.page, ".showcase .mark svg") {
+		t.Fatal("abstract showcase mark is not visible")
 	}
 	light.assertNoOverflow()
 
@@ -68,6 +72,10 @@ func TestLoginPageThemes(t *testing.T) {
 	dark.expectColor("input#username", "background-color", loginDarkField)
 	dark.expectColor("button[type=submit]", "background-color", loginDarkBtn)
 	dark.expectColor("button[type=submit]", "color", "rgb(9, 9, 11)")
+	dark.expectColor(".tile", "color", "rgb(250, 250, 250)")
+	check(t, dark.page.Locator("input#username").Focus())
+	dark.page.WaitForTimeout(250) // let the 0.15s focus transition finish
+	dark.expectColor("input#username", "border-color", "rgb(250, 250, 250)")
 
 	if _, err := dark.page.Evaluate("localStorage.setItem('theme', 'light')"); err != nil {
 		t.Fatal(err)
