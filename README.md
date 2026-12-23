@@ -14,14 +14,18 @@ whole application lives under one hidden path prefix.
 The panel runs as an unprivileged service user and calls the local `headscale`
 CLI over its Unix socket with separate argv entries. No shell, Node runtime,
 container or database is involved; the persistent state is the built-in admin
-password's argon2id hash and login name plus the managed accounts file in a
-service-owned 0700 state directory. Its pages follow headplane: Overview,
+password's argon2id hash and login name, the managed accounts file and the AI
+access tokens file in a service-owned 0700 state directory. Its pages follow headplane: Overview,
 Machines (registration, tags, routes, expiry), Users, Access control (structured
 rules and groups, diff preview, HuJSON editor), DNS (settings and extra
 records), Auth keys, Settings, My account and Panel users. Panel users adds
 three roles beside the always-full built-in administrator: another
 administrator with the same permissions, a zone operator limited to machines
-and auth keys of selected Headscale users (zones), and a read-only viewer. The
+and auth keys of selected Headscale users (zones), and a read-only viewer. An
+**AI access** page manages Bearer tokens (permissions, zones, expiry) that let
+MCP clients and scripts use the same `<hidden-path>/api/*` operations and the
+`<hidden-path>/mcp` MCP endpoint without a browser session; token calls are
+audited. The
 look follows Material 3 (Android 14) in a black-and-white, Tailscale-like
 palette: dark surfaces with a white primary, light surfaces with a black
 primary, 20px cards, 28px dialogs, pill controls and filled fields; the login

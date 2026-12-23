@@ -27,6 +27,7 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	guard := auth.New(state, cfg.Path, nonce)
 	baseSlash := cfg.Path + "/"
 	apiPrefix := baseSlash + "api/"
+	mcpPath := cfg.Path + "/mcp"
 	securityHeaders := [][2]string{
 		{
 			fiber.HeaderContentSecurityPolicy,
@@ -46,7 +47,7 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 			if e, ok := err.(*fiber.Error); ok {
 				code = e.Code
 			}
-			if strings.HasPrefix(c.Path(), apiPrefix) {
+			if strings.HasPrefix(c.Path(), apiPrefix) || c.Path() == mcpPath {
 				return c.Status(code).JSON(fiber.Map{"error": err.Error()})
 			}
 			return c.Status(code).SendString(err.Error())
@@ -77,7 +78,7 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 		for _, header := range securityHeaders {
 			c.Set(header[0], header[1])
 		}
-		isAPI := strings.HasPrefix(path, apiPrefix)
+		isAPI := strings.HasPrefix(path, apiPrefix) || path == mcpPath
 		if isAPI {
 			c.Set(fiber.HeaderCacheControl, "no-store")
 			c.Set(fiber.HeaderVary, fiber.HeaderAcceptEncoding)
@@ -101,8 +102,9 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	app.Get(cfg.Path+"/setup", guard.ShowSetup)
 	app.Post(cfg.Path+"/setup", guard.SubmitSetup)
 
-	// Everything else under the prefix needs a session and, for writes, CSRF.
-	api := app.Group(cfg.Path+"/api", guard.Allowed, guard.CSRF(), h.authorize)
+	// Everything else under the prefix needs a credential: a session cookie
+	// (with CSRF for writes) or a Bearer token. Token requests skip CSRF.
+	api := app.Group(cfg.Path+"/api", guard.APIAuth(), guard.CSRF(), h.authorize)
 	api.Get("/meta", h.meta)
 	api.Get("/me", h.me)
 	api.Post("/me/password", h.changeOwnPassword)
@@ -112,6 +114,7 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	api.Delete("/accounts/:id", h.accountDelete)
 	api.Get("/nodes", h.nodes)
 	api.Post("/nodes/register", h.nodeRegister)
+	api.Get("/nodes/:id", h.node)
 	api.Post("/nodes/:id/rename", h.nodeRename)
 	api.Post("/nodes/:id/expire", h.nodeExpire)
 	api.Post("/nodes/:id/tags", h.nodeTags)
@@ -126,11 +129,25 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	api.Post("/keys/:id/expire", h.keyExpire)
 	api.Delete("/keys/:id", h.keyDelete)
 	api.Get("/policy", h.policyGet)
+	api.Post("/policy/check", h.policyCheck)
 	api.Put("/policy", h.policySet)
 	api.Get("/dns", h.dnsStatus)
 	api.Put("/dns/records", h.dnsSaveRecords)
+	api.Get("/overview", h.overview)
+	api.Get("/diagnose", h.diagnose)
+	api.Get("/tools", h.toolsManifest)
+	api.Post("/call", h.callTool)
+	api.Get("/tokens", h.tokenList)
+	api.Post("/tokens", h.tokenCreate)
+	api.Delete("/tokens/:id", h.tokenDelete)
+	api.Get("/audit", h.auditList)
 	api.Post("/settings/username", h.changeUsername)
 	api.Post("/settings/tls/reload", h.tlsReload)
+
+	// MCP Streamable HTTP, token-only. Tools map onto the same operations the
+	// REST routes above use.
+	app.Post(mcpPath, guard.Bearer(), h.mcp)
+	app.Get(mcpPath, guard.Bearer(), h.mcpGet)
 
 	app.Get(cfg.Path+"/static/:name", guard.Allowed, panel.Static)
 	app.Get(cfg.Path, guard.Allowed, panel.Page)

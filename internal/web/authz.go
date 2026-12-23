@@ -29,6 +29,7 @@ var accessRules = []accessRule{
 	{method: fiber.MethodDelete, pattern: "/api/accounts/:id", permission: auth.PermAccountsManage},
 
 	{method: fiber.MethodGet, pattern: "/api/nodes", permission: auth.PermNodesView},
+	{method: fiber.MethodGet, pattern: "/api/nodes/:id", permission: auth.PermNodesView},
 	{method: fiber.MethodPost, pattern: "/api/nodes/register", permission: auth.PermNodesManage},
 	{method: fiber.MethodPost, pattern: "/api/nodes/:id/rename", permission: auth.PermNodesManage},
 	{method: fiber.MethodPost, pattern: "/api/nodes/:id/expire", permission: auth.PermNodesManage},
@@ -47,9 +48,19 @@ var accessRules = []accessRule{
 	{method: fiber.MethodDelete, pattern: "/api/keys/:id", permission: auth.PermKeysManage},
 
 	{method: fiber.MethodGet, pattern: "/api/policy", permission: auth.PermPolicyView},
+	{method: fiber.MethodPost, pattern: "/api/policy/check", permission: auth.PermPolicyView},
 	{method: fiber.MethodPut, pattern: "/api/policy", permission: auth.PermPolicyManage},
 	{method: fiber.MethodGet, pattern: "/api/dns", permission: auth.PermDNSView},
 	{method: fiber.MethodPut, pattern: "/api/dns/records", permission: auth.PermDNSManage},
+
+	{method: fiber.MethodGet, pattern: "/api/overview"},
+	{method: fiber.MethodGet, pattern: "/api/diagnose"},
+	{method: fiber.MethodGet, pattern: "/api/tools"},
+	{method: fiber.MethodPost, pattern: "/api/call"},
+	{method: fiber.MethodGet, pattern: "/api/tokens", permission: auth.PermAccountsManage},
+	{method: fiber.MethodPost, pattern: "/api/tokens", permission: auth.PermAccountsManage},
+	{method: fiber.MethodDelete, pattern: "/api/tokens/:id", permission: auth.PermAccountsManage},
+	{method: fiber.MethodGet, pattern: "/api/audit", permission: auth.PermAccountsManage},
 
 	{method: fiber.MethodPost, pattern: "/api/settings/username", permission: auth.PermSettingsManage},
 	{method: fiber.MethodPost, pattern: "/api/settings/tls/reload", permission: auth.PermSettingsManage},

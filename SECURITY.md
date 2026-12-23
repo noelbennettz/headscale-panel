@@ -41,7 +41,18 @@ destroy users and mint or revoke pre-auth keys.
   prints it once to the service log, and serves only the setup page for an hour
   until a password is chosen. Restarting prints a new token.
 - **CSRF.** API writes need a double-submit token in `X-CSRF-Token`; login and
-  setup forms carry it as a hidden field.
+  setup forms carry it as a hidden field. Requests authenticated with a Bearer
+  token skip CSRF because they carry no ambient cookie.
+- **AI access tokens.** Administrators create named tokens on **AI access** or
+  via `/api/tokens`; the full value (`hsp_<16-hex-id>_<43-char-secret>`) is
+  shown once and only its SHA-256 is stored in `tokens.json` (0600). Each token
+  carries an explicit permission list, optional zone IDs (empty means all
+  Headscale users) and an optional expiry; revocation takes effect on the next
+  request. Token requests pass the same route allow list, zone filters and
+  owner checks as panel accounts. `/api/me/password` stays session-only. A
+  token holding `accounts.manage` can manage accounts, tokens and read the
+  audit log, like an administrator; tokens without it cannot. The MCP endpoint
+  `<HP_PATH>/mcp` accepts tokens only (no session cookie).
 - **Login throttling.** Five failed attempts from one address lock it out for
   five minutes. Hash verification is constant-time.
 - **TLS.** The panel requires a certificate and key and has no plain-HTTP mode.
@@ -63,7 +74,8 @@ header and no redirect. With `HP_UNKNOWN_PATH=444` the connection is closed
 without any response at all (nginx's 444), so nothing confirms an HTTP server on
 the path. Either way the port still completes a TLS handshake, and this does not
 protect anyone who learns the URL from browser history, a screenshot or a
-reverse proxy log. Authentication is still a panel account password (or the built-in administrator password).
+reverse proxy log. Authentication is still a panel account password (or the
+built-in administrator password), or a Bearer token issued on **AI access**.
 
 TLS certificates are public too: the SNI name and Certificate Transparency logs
 show that a TLS service exists. Combine the panel with a firewall allowlist or
@@ -79,6 +91,12 @@ bind it to the tailnet interface when that matters.
 - **headscale config access.** The CLI needs to read headscale's `config.yaml`
   (it contains paths and possibly OIDC secrets). The installer adds the service
   user to the group owning that file; it does not copy or store the file.
+- **Audit log.** Every operation run with a token (REST, `/api/call` or MCP)
+  appends one JSON line to `audit.log` (0600): time, token ID and name, tool,
+  outcome, error message and duration; arguments and results are never logged.
+  The file rotates once to `audit.log.1` when it would exceed about 5 MiB.
+  Session-cookie calls are not logged, and the file is a local plain-text log,
+  not a tamper-evident store.
 - **Systemd hardening.** The unit runs with `NoNewPrivileges`, an empty
   capability set, `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`,
   `PrivateDevices`, `ProtectKernelTunables`, `ProtectKernelModules`,
@@ -112,7 +130,13 @@ bind it to the tailnet interface when that matters.
   Zone scope is by Headscale user (namespace), not by tag or individual node,
   and viewer/operator restrictions are enforced only for requests through the
   panel; anyone with the headscale Unix socket or the service user's privileges
-  bypasses them.
+  bypasses them. AI tokens are not tied to a panel account, so disabling an
+  account does not revoke its tokens; revoke tokens on **AI access** directly.
+  Tokens have no rate limit or per-token IP binding, and a stolen token stays
+  valid until it expires or is revoked.
+- **MCP is stateless tools only.** `<HP_PATH>/mcp` exposes the operation
+  registry as tools over POST JSON-RPC 2.0; there is no SSE stream, session ID,
+  resources or prompts, and token calls are logged only in `audit.log`.
 - **Self-signed certificate by default.** When the installer generates one,
   browsers must accept a warning; supply real certificate paths for a public
   deployment.

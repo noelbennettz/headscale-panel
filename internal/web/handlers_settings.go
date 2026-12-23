@@ -1,8 +1,6 @@
 package web
 
 import (
-	"context"
-	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -11,16 +9,17 @@ import (
 )
 
 func (h *handlers) policyGet(c fiber.Ctx) error {
-	text, err := h.hs.PolicyGet(context.Background())
-	if err != nil {
-		// In database policy mode a fresh server has no policy row yet; that
-		// is an empty policy the page can edit, not a read failure.
-		if strings.Contains(err.Error(), "acl policy not found") {
-			return c.JSON(fiber.Map{"available": true, "text": "{\n}\n"})
-		}
-		return c.JSON(fiber.Map{"available": false, "text": "", "error": err.Error()})
+	return h.respondOp(c, "get_policy", nil)
+}
+
+func (h *handlers) policyCheck(c fiber.Ctx) error {
+	var body struct {
+		Text string `json:"text"`
 	}
-	return c.JSON(fiber.Map{"available": true, "text": text})
+	if err := c.Bind().Body(&body); err != nil {
+		return fail(c, fiber.StatusBadRequest, "invalid request body")
+	}
+	return h.respondOp(c, "check_policy", body)
 }
 
 func (h *handlers) policySet(c fiber.Ctx) error {
@@ -30,16 +29,15 @@ func (h *handlers) policySet(c fiber.Ctx) error {
 	if err := c.Bind().Body(&body); err != nil {
 		return fail(c, fiber.StatusBadRequest, "invalid request body")
 	}
-	if strings.TrimSpace(body.Text) == "" {
-		return fail(c, fiber.StatusBadRequest, "the policy cannot be empty")
-	}
-	if len(body.Text) > 512*1024 {
-		return fail(c, fiber.StatusBadRequest, "the policy is larger than 512 KiB")
-	}
-	if err := h.hs.PolicySet(context.Background(), body.Text+"\n"); err != nil {
-		return fail(c, fiber.StatusBadRequest, err.Error())
-	}
-	return c.JSON(fiber.Map{"ok": true})
+	return h.respondOp(c, "set_policy", body)
+}
+
+func (h *handlers) overview(c fiber.Ctx) error {
+	return h.respondOp(c, "overview", nil)
+}
+
+func (h *handlers) diagnose(c fiber.Ctx) error {
+	return h.respondOp(c, "diagnose", nil)
 }
 
 func (h *handlers) changeUsername(c fiber.Ctx) error {

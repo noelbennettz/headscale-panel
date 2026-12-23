@@ -16,6 +16,7 @@ import { renderKeys } from "./view-keys.js";
 import { renderSettings } from "./view-settings.js";
 import { renderAccount } from "./view-account.js";
 import { renderAccounts } from "./view-accounts.js";
+import { renderAI } from "./view-ai.js";
 
 const app = {
 	state: { me: {}, meta: {}, nodes: [], users: [], keys: [] },
@@ -58,6 +59,7 @@ const titles = {
 	settings: "Settings",
 	account: "My account",
 	accounts: "Panel users",
+	ai: "AI access",
 	missing: "Not found",
 };
 
@@ -71,6 +73,7 @@ const builders = {
 	settings: renderSettings,
 	account: renderAccount,
 	accounts: renderAccounts,
+	ai: renderAI,
 };
 
 function renderForbidden() {

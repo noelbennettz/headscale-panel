@@ -42,6 +42,10 @@ This directory is its own Go module, so playwright-go stays out of the root
   absent write controls and the No access page, sign in as the operator to
   check hidden global pages, zone-filtered Users list and owner selects, then
   delete both accounts.
+- `desktop4_ai_test.go` — AI access (endpoint card, create a token with
+  selected permissions, one-time token dialog), Bearer REST `/api/overview`,
+  `/api/call` and `/mcp` calls with the token, disallowed MCP tool refusal,
+  recent-activity card, then revoke and confirm the token returns 401.
 - `mobile_test.go` — 390×844: closed drawer off screen, hamburger opens the
   drawer via `body[data-nav=open]`, navigation closes it, theme toggle, dialogs
   fit the viewport, and every page has no horizontal overflow.

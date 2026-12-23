@@ -173,28 +173,25 @@ func (c *Client) PolicyGet(ctx context.Context) (string, error) {
 	return c.run(ctx, "policy", "get")
 }
 
+// PolicyCheck validates HuJSON against the live server without storing it.
+func (c *Client) PolicyCheck(ctx context.Context, text string) error {
+	path, cleanup, err := c.writePolicyFile(text)
+	if err != nil {
+		return err
+	}
+	defer cleanup()
+	_, err = c.run(ctx, "policy", "check", "-f", path)
+	return err
+}
+
 // PolicySet validates the policy against the live server and stores it. It
 // only succeeds when headscale runs in database policy mode.
 func (c *Client) PolicySet(ctx context.Context, text string) error {
-	dir := c.tmpDir
-	if dir == "" {
-		dir = os.TempDir()
-	}
-	file, err := os.CreateTemp(dir, "policy-*.hujson")
+	path, cleanup, err := c.writePolicyFile(text)
 	if err != nil {
-		return fmt.Errorf("cannot create a temporary policy file: %w", err)
+		return err
 	}
-	path := file.Name()
-	defer os.Remove(path)
-
-	if _, err := file.WriteString(text); err != nil {
-		file.Close()
-		return fmt.Errorf("cannot write the temporary policy file: %w", err)
-	}
-	if err := file.Close(); err != nil {
-		return fmt.Errorf("cannot write the temporary policy file: %w", err)
-	}
-
+	defer cleanup()
 	if _, err := c.run(ctx, "policy", "check", "-f", path); err != nil {
 		return err
 	}
@@ -202,4 +199,29 @@ func (c *Client) PolicySet(ctx context.Context, text string) error {
 		return err
 	}
 	return nil
+}
+
+// writePolicyFile writes text to a temporary HuJSON file for policy check/set
+// and returns its path with the cleanup that removes it.
+func (c *Client) writePolicyFile(text string) (string, func(), error) {
+	dir := c.tmpDir
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	file, err := os.CreateTemp(dir, "policy-*.hujson")
+	if err != nil {
+		return "", nil, fmt.Errorf("cannot create a temporary policy file: %w", err)
+	}
+	path := file.Name()
+	cleanup := func() { os.Remove(path) }
+	if _, err := file.WriteString(text); err != nil {
+		file.Close()
+		cleanup()
+		return "", nil, fmt.Errorf("cannot write the temporary policy file: %w", err)
+	}
+	if err := file.Close(); err != nil {
+		cleanup()
+		return "", nil, fmt.Errorf("cannot write the temporary policy file: %w", err)
+	}
+	return path, cleanup, nil
 }

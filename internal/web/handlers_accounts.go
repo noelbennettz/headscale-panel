@@ -224,6 +224,9 @@ func (h *handlers) accountDelete(c fiber.Ctx) error {
 // cookie it held; the built-in administrator's password change rotates the
 // session key and signs every account out.
 func (h *handlers) changeOwnPassword(c fiber.Ctx) error {
+	if principalOf(c).Role == auth.RoleToken {
+		return fail(c, fiber.StatusForbidden, "this endpoint requires a signed-in session")
+	}
 	var body struct {
 		Current string `json:"current"`
 		New     string `json:"new"`

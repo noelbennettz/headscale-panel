@@ -1,15 +1,13 @@
 package web
 
 import (
-	"errors"
-
 	"github.com/gofiber/fiber/v3"
 
 	"headscale-panel/internal/dnsconf"
 )
 
 func (h *handlers) dnsStatus(c fiber.Ctx) error {
-	return c.JSON(h.dns.Status())
+	return h.respondOp(c, "get_dns", nil)
 }
 
 func (h *handlers) dnsSaveRecords(c fiber.Ctx) error {
@@ -19,18 +17,5 @@ func (h *handlers) dnsSaveRecords(c fiber.Ctx) error {
 	if err := c.Bind().Body(&body); err != nil {
 		return fail(c, fiber.StatusBadRequest, "invalid request body")
 	}
-	if body.Records == nil {
-		body.Records = []dnsconf.Record{}
-	}
-	if err := h.dns.SaveRecords(body.Records); err != nil {
-		switch {
-		case errors.Is(err, dnsconf.ErrNotWritable):
-			return fail(c, fiber.StatusForbidden, err.Error())
-		case errors.Is(err, dnsconf.ErrNoRecordsPath):
-			return fail(c, fiber.StatusBadRequest, err.Error())
-		default:
-			return fail(c, fiber.StatusBadRequest, err.Error())
-		}
-	}
-	return c.JSON(fiber.Map{"ok": true})
+	return h.respondOp(c, "set_dns_records", body)
 }

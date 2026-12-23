@@ -10,8 +10,9 @@ embedded; TLS is terminated by the panel itself and nothing exists outside one
 hidden path prefix. It runs as the unprivileged `headscale-panel` user and
 invokes the local `headscale` CLI over its Unix socket with separate argv
 entries. No shell, Node runtime, container or database is involved, and the
-persistent state is the built-in administrator's password hash and login name
-plus the optional managed accounts file in a 0700 directory.
+persistent state is the built-in administrator's password hash and login name,
+the optional managed accounts file and the AI access tokens file (plus a small
+token-call audit log) in a 0700 directory.
 
 <p align="center">
   <img src="screenshot.png" alt="Headscale Panel: light overview with the Headscale sidebar, summary cards and attention card"/>
@@ -28,6 +29,7 @@ plus the optional managed accounts file in a 0700 directory.
 - [Hidden path and response headers](#hidden-path-and-response-headers)
 - [Headscale permissions](#headscale-permissions)
 - [API endpoints](#api-endpoints)
+- [AI access and MCP](#ai-access-and-mcp)
 - [State and data](#state-and-data)
 - [Maintenance](#maintenance)
 - [Tests](#tests)
@@ -189,6 +191,16 @@ session version and ends every cookie it held; the built-in administrator's
 change rotates the session key and signs every account out. Both return to the
 login page.
 
+### AI access
+
+Administrators only. Shows the endpoint URLs (MCP, REST base, tool manifest,
+unified call), the token table (name, permissions, zones, expiry, last used,
+created) and the 20 most recent token-call audit entries. **New token** asks for
+a name, expiry (never, 30/90 days, 1 year), permissions and zones (all or
+selected Headscale users); the full token is shown once with a copy button and
+only its SHA-256 is stored. The row menu revokes a token immediately. See
+[AI access and MCP](#ai-access-and-mcp).
+
 ### Panel users
 
 Administrators only. Lists the built-in administrator (read-only) and every
@@ -216,8 +228,11 @@ the signed-in account; editing oneself signs the current session out.
   zones, generation counter and session versions), the in-memory one-time setup
   token, HMAC-signed session cookies (legacy built-in cookies and versioned
   `v2` managed-account cookies), the double-submit CSRF token, the per-IP login
-  limiter and the server-rendered split login/setup page (`login.html`,
-  EN/zh-Hans/zh-Hant texts in `texts.go`).
+  limiter, the AI token store (`tokens.json`, SHA-256 hashes only, permissions,
+  zones, expiry, last-used timestamp) and the server-rendered split
+  login/setup page (`login.html`, EN/zh-Hans/zh-Hant texts in `texts.go`).
+  `APIAuth` accepts either a session cookie or `Authorization: Bearer hsp_…`;
+  `Bearer` guards `/mcp`, which takes tokens only.
 - `internal/hsc` — the only place that runs a process: `headscale` with separate
   argv entries, `--config` prepended when configured, optional timeout, JSON
   decoding with empty `null` lists normalised to `[]`, and error extraction from
@@ -228,8 +243,12 @@ the signed-in account; editing oneself signs the current session out.
 - `internal/web` — hidden-prefix guard, security headers, Fiber routes and JSON
   handlers over `hsc`/`dnsconf`, route allow-list authorization
   (`authz.go`) with zone filtering and object checks, account CRUD, TLS leaf
-  inspection and reload, and the embedded panel (`page.html`, `assets/` with
-  vanilla ES modules and CSS, `i18n/{en,zh-Hans,zh-Hant}.json`).
+  inspection and reload, the operation registry (`ops.go`: one definition per
+  operation with schema, permission and handler) shared by the REST adapters,
+  the `/api/call` dispatcher and the MCP server (`mcp.go`), token management
+  and the audit log (`handlers_tokens.go`), and the embedded panel
+  (`page.html`, `assets/` with vanilla ES modules and CSS,
+  `i18n/{en,zh-Hans,zh-Hant}.json`).
 - `internal/version` — the version string, set at build time with `-ldflags`.
 
 ### Directory layout
@@ -246,7 +265,7 @@ internal/config/            HP_* configuration and validation
 internal/auth/              admin state, sessions, CSRF, limiter, login page
 internal/hsc/               Headscale CLI client, models, argv commands
 internal/dnsconf/           Headscale YAML DNS view and extra-records file
-internal/web/               Fiber app, handlers, embedded SPA and i18n
+internal/web/               Fiber app, REST/MCP over the operation registry, embedded SPA and i18n
   assets/                   app.css, app.js, ES modules
   i18n/                     en.json, zh-Hans.json, zh-Hant.json
 e2e/                        separate Go module with Playwright browser tests
@@ -540,13 +559,19 @@ Headscale.
 
 Public pages under `<HP_PATH>`: `GET /login`, `POST /login` (form), `GET /logout`,
 `GET /setup`, `POST /setup` (form). Everything else uses the SPA shell, assets
-under `<HP_PATH>/static/<name>`, and JSON under `<HP_PATH>/api/`. API calls
-need the session cookie; writes also need `X-CSRF-Token` matching the `hp_csrf`
-cookie. Errors are `{"error": "..."}`.
+under `<HP_PATH>/static/<name>`, JSON under `<HP_PATH>/api/`, and the MCP
+endpoint at `<HP_PATH>/mcp` (see [AI access and MCP](#ai-access-and-mcp)). API calls
+need either the session cookie (writes also need `X-CSRF-Token` matching the
+`hp_csrf` cookie) or `Authorization: Bearer hsp_...` (no CSRF; permissions and
+zones come from the token, see [AI access and MCP](#ai-access-and-mcp)). Errors
+are `{"error": "..."}`; `POST /call` answers `{"ok": true, "result": ...}` or
+`{"ok": false, "error": "..."}`.
 
 | Method and path | Body / result |
 | --- | --- |
 | `GET /meta` | panel version, admin user, hidden path, Headscale version or `headscale_error`, and TLS leaf info (`tls`) or `tls_error` |
+| `GET /overview` | snapshot: versions, TLS summary, node/user/key counts and DNS/policy availability; sections appear only when the caller holds the matching view permission, filtered by zones |
+| `GET /diagnose` | expired and 7-day-expiring nodes, users without nodes, unused expired and 24h-expiring pre-auth keys (sections follow the caller's view permissions) |
 | `GET /me` | signed-in account: username, role, permissions, zones (`headscale_user_ids`), `all_headscale_users`, `builtin` |
 | `POST /me/password` | `{"current": "...", "new": "..."}` changes the signed-in account's password; clears the session cookie |
 | `GET /accounts` | built-in administrator followed by managed accounts (no hashes) |
@@ -554,6 +579,7 @@ cookie. Errors are `{"error": "..."}`.
 | `PUT /accounts/:id` | partial update of username, password, role, zones or disabled; 400 for self-disable/self-role-change |
 | `DELETE /accounts/:id` | deletes a managed account; refused for the built-in admin and oneself |
 | `GET /nodes` | `{"nodes": [...]}` with epoch-second timestamps and display name; filtered to the operator's zones |
+| `GET /nodes/:id` | `{"node": {...}}`; 404 for an unknown or out-of-zone node |
 | `POST /nodes/register` | `{"key": "login URL or hskey-authreq key", "user": "..."}` |
 | `POST /nodes/:id/rename` | `{"name": "..."}` |
 | `POST /nodes/:id/expire` | `{"mode": "now" \| "disable"}` or `{"mode": "at", "at": RFC3339}` |
@@ -568,9 +594,16 @@ cookie. Errors are `{"error": "..."}`.
 | `POST /keys` | `{"user_id", "expiration"?: "1h", "reusable", "ephemeral", "tags"}` → `{"key": "full value"}` |
 | `POST /keys/:id/expire`, `DELETE /keys/:id` | expire or delete a key |
 | `GET /policy` | `{"available": bool, "text": HuJSON, "error"?: "..."}` |
+| `POST /policy/check` | `{"text": HuJSON}` runs `policy check -f` only (dry run) → `{"ok": true, "valid": true}`; errors return 400 |
 | `PUT /policy` | `{"text": HuJSON}` runs `policy check -f` then `policy set -f`; errors return 400 |
 | `GET /dns` | DNS settings, inline records, records file path, records, `editable`, error fields |
 | `PUT /dns/records` | `{"records": [{"name", "type", "value"}]}` rewrites the records file; 403 when not writable, 400 for no path or validation errors |
+| `GET /tools` | operation manifest (`name`, `description`, `permission`, `read_only`, `input_schema`) filtered to the caller's permissions |
+| `POST /call` | `{"tool": "rename_node", "arguments": {...}}` runs one operation; tool names match MCP tools |
+| `GET /tokens` | `{"tokens": [...]}` without hashes or secrets; admin only (`accounts.manage`) |
+| `POST /tokens` | `{"name", "permissions", "headscale_user_ids"?, "expires_at"?}` → 201 `{"token": "hsp_...", "record": {...}}`; the full token is shown once |
+| `DELETE /tokens/:id` | revokes a token immediately; 404 when unknown |
+| `GET /audit` | `{"entries": [...]}` newest last; `?limit=` 1–500 (default 50); admin only |
 | `POST /settings/username` | `{"current_password": "...", "name": "..."}` changes the built-in admin name; clears the session cookie |
 | `POST /settings/tls/reload` | reloads the configured certificate and key |
 
@@ -584,8 +617,73 @@ permission.
 Request values are validated (identifiers, names, tags, CIDR routes, RFC3339
 timestamps, durations) before any Headscale command runs, and no value reaches
 a shell. Node and key IDs are positive integers. Invalid JSON bodies return 400;
-Headscale CLI failures return 502 except policy saves, which return 400 with
-Headscale's message.
+Headscale CLI failures return 502 except policy saves and checks, which return
+400 with Headscale's message.
+
+Each read or write operation is defined once in the operation registry
+(`internal/web/ops.go`): schema, required permission, read-only flag and
+implementation. REST routes (`handlers.go`, `handlers_users.go`,
+`handlers_settings.go`, `handlers_dns.go`) are thin adapters that marshal path
+and body values into the same registry call; `/api/call` and the MCP tools call
+the registry directly. Adding an operation means one registry entry plus, if it
+should have a dedicated REST URL or page, a route and an `authz.go` rule.
+
+## AI access and MCP
+
+**Tokens.** An administrator creates tokens on **AI access** or through
+`/api/tokens` (both need `accounts.manage`). A token value looks like
+`hsp_<16-hex-id>_<43-char-secret>` and carries an explicit permission list, an
+optional zone list (Headscale user IDs; empty means all users) and an optional
+expiry. Only the SHA-256 of the secret is stored (`tokens.json`, 0600); the
+full value is returned once at creation. A revoked or expired token returns 401
+on the next call. `last_used_at` is refreshed at most once a minute.
+
+**REST.** Send `Authorization: Bearer hsp_...` to any route under
+`<HP_PATH>/api/`. The request is authorized by the same allow list, zone
+filters and object checks as a session account; the token's permissions limit
+every call (a missing permission returns 403), and the token does not need a
+cookie or CSRF header. Browser-only actions stay session-only: `/api/me/password`
+refuses tokens. A token with `accounts.manage` can manage tokens, accounts and
+read the audit log, like an administrator.
+
+```sh
+TOKEN=hsp_...
+curl -sk -H "Authorization: Bearer $TOKEN" https://host:8443/<hidden-path>/api/overview
+curl -sk -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"text":"{\"acls\":[]}"}' https://host:8443/<hidden-path>/api/policy/check
+curl -sk -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"tool":"list_nodes","arguments":{}}' https://host:8443/<hidden-path>/api/call
+```
+
+**MCP.** `<HP_PATH>/mcp` is a stateless Streamable HTTP MCP endpoint: POST
+JSON-RPC 2.0 requests (single or batch) with `Authorization: Bearer hsp_...`;
+GET returns 405; there is no SSE stream and no session id. Supported methods
+are `initialize`, `notifications/initialized`, `ping`, `tools/list` and
+`tools/call`; protocol versions `2025-06-18` (default), `2025-03-26` and
+`2024-11-05` are negotiated, and any other requested version gets
+`2025-06-18`. `tools/list` returns only tools the token's permissions allow.
+`tools/call` returns the operation result as JSON text content and sets
+`isError: true` with the error message for validation, permission or Headscale
+failures; an unknown tool is JSON-RPC error `-32602`. The tools are the
+registry operations: `get_meta`, `overview`, `diagnose`, `list_nodes`,
+`get_node`, `register_node`, `rename_node`, `expire_node`, `set_node_tags`,
+`set_node_routes`, `delete_node`, `list_users`, `create_user`, `rename_user`,
+`delete_user`, `list_keys`, `create_key`, `expire_key`, `delete_key`,
+`get_policy`, `check_policy`, `set_policy`, `get_dns`, `set_dns_records`.
+Mutating tools take effect immediately; `check_policy` validates HuJSON without
+saving it.
+
+```sh
+curl -sk -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' https://host:8443/<hidden-path>/mcp
+```
+
+**Audit.** Every operation run with a token (REST, `/api/call` or MCP) appends
+one JSON line to `audit.log` (`time`, `token_id`, `token_name`, `tool`, `ok`,
+`status`, `error`, `duration_ms`). Arguments and results are never logged, so
+pre-auth keys and policy text do not reach the file. The file keeps at most
+about 5 MiB of entries; when full it rotates once to `audit.log.1` and restarts.
+Session-cookie calls are not logged.
 
 ## State and data
 
@@ -595,10 +693,14 @@ Headscale's message.
 - `admin.user` — the built-in admin login name (0600).
 - `accounts.json` — managed panel accounts: argon2id hashes, roles, zone IDs,
   disabled flag, session versions and a forward-only generation counter (0600).
-- short-lived `policy-*.hujson` files while saving a policy.
+- `tokens.json` — AI access tokens: SHA-256 secret hashes, names, permission
+  lists, zone IDs, expiry, creation and last-used timestamps (0600).
+- `audit.log` and its one rotated copy `audit.log.1` — token-call audit lines
+  (0600).
+- short-lived `policy-*.hujson` files while checking or saving a policy.
 
-There is no database and no audit log. Headscale keeps its own users, nodes,
-keys and policy.
+There is no database. The audit log records token calls only; Headscale keeps
+its own users, nodes, keys and policy.
 
 ## Maintenance
 
@@ -619,10 +721,13 @@ bodies. Headscale's own log is separate.
 
 Back up what the panel cannot regenerate:
 
-- `/var/lib/headscale-panel` — `admin.hash`, `admin.user` and `accounts.json`
-  (0700/0600). The hash is the built-in admin credential; restoring it restores
-  the old password, and `accounts.json` carries the managed accounts. Restart
-  the service after restoring state.
+- `/var/lib/headscale-panel` — `admin.hash`, `admin.user`, `accounts.json`,
+  `tokens.json` and `audit.log`/`audit.log.1` (0700/0600). The hash is the
+  built-in admin credential; restoring it restores the old password,
+  `accounts.json` carries the managed accounts and `tokens.json` the hashed AI
+  tokens (a restored token file revives revoked tokens, and a token file without
+  its matching backup revokes them). Restart the service after restoring
+  state.
 - `/etc/headscale-panel` — `panel.env` (hidden path, listen address, paths,
   timeout, TLS reload interval, unknown-path response mode) and generated TLS
   files under `tls/`. Keep mode 0640 for `panel.env` and `root:headscale-panel`
@@ -703,8 +808,11 @@ refusal, validation rejection
 (including display name, email and user rename), argv construction,
 `users create`/`users rename` flags, policy check-before-set, an empty database
 policy reported as `acl policy not found`, DNS status/save validation/read-only
-handling, machine registration URL/key normalisation and argv, username change,
-manual and automatic TLS reload (including a certificate replaced before its
+handling, machine registration URL/key normalisation and argv, token store
+validation/expiry/revocation/constant-time lookup, Bearer and session access on
+`/api/*`, token permission and zone limits, operation registry parity, MCP
+initialize/tools/list/tools/call/batch/error handling, token audit logging and
+rotation, username change, manual and automatic TLS reload (including a certificate replaced before its
 key), gzip negotiation and compressed responses, zero-allocation checks for
 headers and route matching, versioned module imports, meta fields, error
 extraction and timeouts.
@@ -728,7 +836,9 @@ access-control rule and group editing with preview/save and file formatting,
 DNS settings/record add/rejected invalid value, auth-key create/delete,
 certificate reload, Panel users create/delete with a viewer and a zoned
 operator signing in to check hidden controls, scoped lists and the No access
-page, dialog fit, no horizontal overflow, and theme display in light and dark
+page, AI access token creation/revocation with live Bearer REST, `/api/call` and
+`/mcp` calls plus the recent-activity card, dialog fit, no horizontal overflow,
+and theme display in light and dark
 on desktop, phone and the split login page (left mark/right card geometry,
 computed colours, contrast, field/card separation, dark cancel-button
 separation, neutral badges, no sidebar logo or favicon, localStorage

@@ -61,6 +61,12 @@ func TestMatchAccessRule(t *testing.T) {
 		{http.MethodPost, "/api/nodes/42/rename", true, "nodes.manage"},
 		{http.MethodPost, "/api/nodes/42/rename/extra", false, ""},
 		{http.MethodPost, "/api/nodes//rename", false, ""},
+		{http.MethodGet, "/api/nodes/42", true, "nodes.view"},
+		{http.MethodGet, "/api/overview", true, ""},
+		{http.MethodPost, "/api/call", true, ""},
+		{http.MethodGet, "/api/tools", true, ""},
+		{http.MethodPost, "/api/policy/check", true, "policy.view"},
+		{http.MethodGet, "/api/tokens", true, "accounts.manage"},
 		{http.MethodGet, "/api/unknown", false, ""},
 	}
 	for _, tc := range cases {
@@ -81,6 +87,16 @@ func TestHotPathAllocations(t *testing.T) {
 		_, _ = matchAccessRule(http.MethodPost, "/api/settings/tls/reload")
 	}); allocs != 0 {
 		t.Errorf("matchAccessRule allocates %.1f times per call", allocs)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		_, _ = matchAccessRule(http.MethodGet, "/api/nodes/42")
+	}); allocs != 0 {
+		t.Errorf("matchAccessRule (new node route) allocates %.1f times per call", allocs)
+	}
+	if allocs := testing.AllocsPerRun(100, func() {
+		_, _ = operationByName("list_nodes")
+	}); allocs != 0 {
+		t.Errorf("operationByName allocates %.1f times per call", allocs)
 	}
 }
 

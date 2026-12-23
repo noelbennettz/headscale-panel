@@ -39,6 +39,7 @@ type State struct {
 	sessionKeyValue []byte
 	user            string
 	accounts        *AccountStore
+	tokens          *TokenStore
 	setupToken      string
 	setupExpires    time.Time
 	now             func() time.Time
@@ -58,6 +59,11 @@ func OpenState(dir string) (*State, error) {
 		return nil, err
 	}
 	s.accounts = accounts
+	tokens, err := OpenTokenStore(filepath.Join(dir, tokensFileName))
+	if err != nil {
+		return nil, err
+	}
+	s.tokens = tokens
 
 	if raw, err := os.ReadFile(filepath.Join(dir, hashFileName)); err == nil {
 		s.hash = strings.TrimSpace(string(raw))
@@ -163,6 +169,11 @@ func (s *State) AdminUser() string {
 // Accounts returns the store of additional panel accounts.
 func (s *State) Accounts() *AccountStore {
 	return s.accounts
+}
+
+// Tokens returns the store of AI access tokens.
+func (s *State) Tokens() *TokenStore {
+	return s.tokens
 }
 
 // SetUser stores the built-in administrator's login name. A managed account

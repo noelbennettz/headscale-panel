@@ -92,6 +92,11 @@ func (a *Auth) CSRF() fiber.Handler {
 		case fiber.MethodGet, fiber.MethodHead, fiber.MethodOptions:
 			return c.Next()
 		}
+		// Token callers prove themselves with the Authorization header and
+		// carry no cookie, so CSRF does not apply to them.
+		if principal, ok := PrincipalFrom(c); ok && principal.Role == RoleToken {
+			return c.Next()
+		}
 		path := c.Path()
 		if path == a.loginPath || path == a.logoutPath || path == a.setupPath {
 			return c.Next()

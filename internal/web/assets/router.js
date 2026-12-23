@@ -17,6 +17,7 @@ const NAV = [
 	{ view: "account", path: "account", label: "My account", icon: "user" },
 	{ section: "Administration" },
 	{ view: "accounts", path: "panel-users", label: "Panel users", icon: "lock", perm: "accounts.manage" },
+	{ view: "ai", path: "ai", label: "AI access", icon: "robot", perm: "accounts.manage" },
 ];
 
 export const VIEW_PERMISSIONS = Object.fromEntries(
