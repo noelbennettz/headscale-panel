@@ -140,3 +140,39 @@ func TestMissingConfig(t *testing.T) {
 		t.Fatalf("missing config status = %+v", status)
 	}
 }
+
+func TestCheckRecordsDoesNotWrite(t *testing.T) {
+	dir := t.TempDir()
+	recordsPath := filepath.Join(dir, "extra-records.json")
+	original := `[{"name":"old.example.com","type":"A","value":"100.64.0.3"}]`
+	if err := os.WriteFile(recordsPath, []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m := New(writeConfig(t, dir, recordsPath), "")
+	clean, err := m.CheckRecords([]Record{
+		{Name: " z.example.com ", Type: "a", Value: " 100.64.0.9 "},
+		{Name: "a.example.com", Type: "AAAA", Value: "fd7a::1"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(clean) != 2 || clean[0].Name != "a.example.com" || clean[1].Name != "z.example.com" || clean[1].Type != "A" || clean[1].Value != "100.64.0.9" {
+		t.Fatalf("clean records = %+v", clean)
+	}
+	data, err := os.ReadFile(recordsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != original {
+		t.Fatalf("CheckRecords modified the file: %s", data)
+	}
+	if _, err := m.CheckRecords([]Record{{Name: "bad", Type: "MX", Value: "x"}}); err == nil {
+		t.Fatal("CheckRecords accepted an invalid record")
+	}
+	if err := os.Chmod(recordsPath, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CheckRecords([]Record{{Name: "a.example.com", Type: "A", Value: "100.64.0.9"}}); !errors.Is(err, ErrNotWritable) {
+		t.Fatalf("unwritable CheckRecords = %v, want ErrNotWritable", err)
+	}
+}

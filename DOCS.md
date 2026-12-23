@@ -193,13 +193,16 @@ login page.
 
 ### AI access
 
-Administrators only. Shows the endpoint URLs (MCP, REST base, tool manifest,
-unified call), the token table (name, permissions, zones, expiry, last used,
-created) and the 20 most recent token-call audit entries. **New token** asks for
-a name, expiry (never, 30/90 days, 1 year), permissions and zones (all or
-selected Headscale users); the full token is shown once with a copy button and
-only its SHA-256 is stored. The row menu revokes a token immediately. See
-[AI access and MCP](#ai-access-and-mcp).
+Administrators only. At the top, **Global AI access** is a switch that allows or
+rejects every Bearer token at once (off means all tokens answer 403 with `AI
+access is disabled`; tokens stay stored and browser sessions keep working).
+Below it are the endpoint URLs (MCP, REST base, tool manifest, unified call),
+the token table (name, permissions, zones, expiry, last used, created) and the
+20 most recent token-call audit entries, with dry-run previews marked `dry run`.
+**New token** asks for a name, expiry (never, 30/90 days, 1 year), permissions
+and zones (all or selected Headscale users); the full token is shown once with a
+copy button and only its SHA-256 is stored. The row menu revokes a token
+immediately. See [AI access and MCP](#ai-access-and-mcp).
 
 ### Panel users
 
@@ -603,6 +606,8 @@ are `{"error": "..."}`; `POST /call` answers `{"ok": true, "result": ...}` or
 | `GET /tokens` | `{"tokens": [...]}` without hashes or secrets; admin only (`accounts.manage`) |
 | `POST /tokens` | `{"name", "permissions", "headscale_user_ids"?, "expires_at"?}` → 201 `{"token": "hsp_...", "record": {...}}`; the full token is shown once |
 | `DELETE /tokens/:id` | revokes a token immediately; 404 when unknown |
+| `GET /ai-access` | `{"enabled": bool}` global AI access switch; admin only |
+| `PUT /ai-access` | `{"enabled": bool}` flips the global switch; tokens answer 403 while off; admin only |
 | `GET /audit` | `{"entries": [...]}` newest last; `?limit=` 1–500 (default 50); admin only |
 | `POST /settings/username` | `{"current_password": "...", "name": "..."}` changes the built-in admin name; clears the session cookie |
 | `POST /settings/tls/reload` | reloads the configured certificate and key |
@@ -621,8 +626,10 @@ Headscale CLI failures return 502 except policy saves and checks, which return
 400 with Headscale's message.
 
 Each read or write operation is defined once in the operation registry
-(`internal/web/ops.go`): schema, required permission, read-only flag and
-implementation. REST routes (`handlers.go`, `handlers_users.go`,
+(`internal/web/ops.go`): schema, required permission, read-only flag, real
+implementation and, for mutating operations, a dry-run preview. Argument
+parsing, validation and zone checks live in `ops_prepare.go` and are shared by
+the real call and the preview. REST routes (`handlers.go`, `handlers_users.go`,
 `handlers_settings.go`, `handlers_dns.go`) are thin adapters that marshal path
 and body values into the same registry call; `/api/call` and the MCP tools call
 the registry directly. Adding an operation means one registry entry plus, if it
@@ -637,6 +644,16 @@ optional zone list (Headscale user IDs; empty means all users) and an optional
 expiry. Only the SHA-256 of the secret is stored (`tokens.json`, 0600); the
 full value is returned once at creation. A revoked or expired token returns 401
 on the next call. `last_used_at` is refreshed at most once a minute.
+
+**Global switch.** `GET /api/ai-access` and `PUT /api/ai-access`
+(`{"enabled": bool}`, admin only) back the **Global AI access** switch on the
+AI access page. Turning it off persists `"disabled": true` in `tokens.json`;
+every Bearer request to `/api/*` and `/mcp` then returns 403
+`{"error": "AI access is disabled"}`, including valid tokens. Tokens are kept
+(expiry keeps counting) and work again as soon as the switch is turned back on;
+session cookies, token management and the setup/login pages are unaffected.
+While off, `/api/tokens` still lists and revokes tokens so a compromised token
+can be removed.
 
 **REST.** Send `Authorization: Bearer hsp_...` to any route under
 `<HP_PATH>/api/`. The request is authorized by the same allow list, zone
@@ -678,12 +695,35 @@ curl -sk -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' https://host:8443/<hidden-path>/mcp
 ```
 
+**Dry run.** Every mutating operation accepts `"dry_run": true` inside its
+arguments. Through MCP send it in `tools/call` `arguments`; through REST use
+`POST /api/call` with the same flag inside `arguments`. The call then runs the
+same argument parsing, permission and zone checks, validates the change, reads
+the current object for context and returns a preview instead of touching
+Headscale or the DNS file:
+
+```sh
+curl -sk -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"tool":"delete_node","arguments":{"id":4,"dry_run":true}}' \
+  https://host:8443/<hidden-path>/api/call
+```
+
+The result is `{"ok": true, "result": {"dry_run": true, "tool": "delete_node",
+"effect": "would permanently delete machine …", "current": {…}, "changes": {…},
+"impact": {…}}}`; `current`, `changes` and `impact` appear when relevant.
+`delete_user` reports `nodes_owned` and `keys_owned`; `create_key` and
+`register_node` never echo the key; `set_policy` validates with `policy check -f`;
+`set_dns_records` returns the sorted records that would be written. Read-only
+operations ignore `dry_run` and return their normal result. Dry-run calls are
+also audited with `"dry_run": true`. To apply the real change, call again
+without `dry_run` (or drop it from the arguments).
+
 **Audit.** Every operation run with a token (REST, `/api/call` or MCP) appends
-one JSON line to `audit.log` (`time`, `token_id`, `token_name`, `tool`, `ok`,
-`status`, `error`, `duration_ms`). Arguments and results are never logged, so
-pre-auth keys and policy text do not reach the file. The file keeps at most
-about 5 MiB of entries; when full it rotates once to `audit.log.1` and restarts.
-Session-cookie calls are not logged.
+one JSON line to `audit.log` (`time`, `token_id`, `token_name`, `tool`,
+`dry_run` when true, `ok`, `status`, `error`, `duration_ms`). Arguments and
+results are never logged, so pre-auth keys and policy text do not reach the
+file. The file keeps at most about 5 MiB of entries; when full it rotates once
+to `audit.log.1` and restarts. Session-cookie calls are not logged.
 
 ## State and data
 
@@ -693,8 +733,9 @@ Session-cookie calls are not logged.
 - `admin.user` — the built-in admin login name (0600).
 - `accounts.json` — managed panel accounts: argon2id hashes, roles, zone IDs,
   disabled flag, session versions and a forward-only generation counter (0600).
-- `tokens.json` — AI access tokens: SHA-256 secret hashes, names, permission
-  lists, zone IDs, expiry, creation and last-used timestamps (0600).
+- `tokens.json` — AI access tokens (SHA-256 secret hashes, names, permission
+  lists, zone IDs, expiry, creation and last-used timestamps) and the global
+  `disabled` switch flag (0600).
 - `audit.log` and its one rotated copy `audit.log.1` — token-call audit lines
   (0600).
 - short-lived `policy-*.hujson` files while checking or saving a policy.
@@ -812,7 +853,9 @@ handling, machine registration URL/key normalisation and argv, token store
 validation/expiry/revocation/constant-time lookup, Bearer and session access on
 `/api/*`, token permission and zone limits, operation registry parity, MCP
 initialize/tools/list/tools/call/batch/error handling, token audit logging and
-rotation, username change, manual and automatic TLS reload (including a certificate replaced before its
+rotation, the global AI access switch, dry-run previews for every mutating
+operation (no CLI mutation, no file write), username change, manual and
+automatic TLS reload (including a certificate replaced before its
 key), gzip negotiation and compressed responses, zero-allocation checks for
 headers and route matching, versioned module imports, meta fields, error
 extraction and timeouts.
@@ -837,8 +880,9 @@ DNS settings/record add/rejected invalid value, auth-key create/delete,
 certificate reload, Panel users create/delete with a viewer and a zoned
 operator signing in to check hidden controls, scoped lists and the No access
 page, AI access token creation/revocation with live Bearer REST, `/api/call` and
-`/mcp` calls plus the recent-activity card, dialog fit, no horizontal overflow,
-and theme display in light and dark
+`/mcp` calls, dry-run preview and the global switch (off rejects the token,
+on restores it), plus the recent-activity card, dialog fit, no horizontal
+overflow, and theme display in light and dark
 on desktop, phone and the split login page (left mark/right card geometry,
 computed colours, contrast, field/card separation, dark cancel-button
 separation, neutral badges, no sidebar logo or favicon, localStorage

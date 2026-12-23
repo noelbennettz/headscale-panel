@@ -68,6 +68,29 @@ func tokenFail(c fiber.Ctx, err error) error {
 	}
 }
 
+// aiAccessGet and aiAccessSet are the global AI access switch. Turning it off
+// refuses every Bearer token (REST and /mcp) without deleting tokens; browser
+// sessions keep working so an administrator can turn it back on.
+func (h *handlers) aiAccessGet(c fiber.Ctx) error {
+	return c.JSON(fiber.Map{"enabled": h.state.Tokens().Enabled()})
+}
+
+func (h *handlers) aiAccessSet(c fiber.Ctx) error {
+	var body struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := c.Bind().Body(&body); err != nil {
+		return fail(c, fiber.StatusBadRequest, "invalid request body")
+	}
+	if body.Enabled == nil {
+		return fail(c, fiber.StatusBadRequest, "enabled is required")
+	}
+	if err := h.state.Tokens().SetEnabled(*body.Enabled); err != nil {
+		return fail(c, fiber.StatusInternalServerError, err.Error())
+	}
+	return c.JSON(fiber.Map{"ok": true, "enabled": *body.Enabled})
+}
+
 func (h *handlers) tokenList(c fiber.Ctx) error {
 	list := h.state.Tokens().List()
 	now := time.Now()
@@ -141,6 +164,7 @@ type auditEntry struct {
 	TokenID    string `json:"token_id"`
 	TokenName  string `json:"token_name"`
 	Tool       string `json:"tool"`
+	DryRun     bool   `json:"dry_run,omitempty"`
 	OK         bool   `json:"ok"`
 	Status     int    `json:"status,omitempty"`
 	Error      string `json:"error,omitempty"`

@@ -552,3 +552,12 @@ func TestTokenAuditLog(t *testing.T) {
 		t.Fatalf("audit file = %v %v", info, err)
 	}
 }
+
+func readFileString(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}

@@ -175,3 +175,52 @@ func TestOpenTokenStoreRejectsBrokenFile(t *testing.T) {
 		}
 	}
 }
+
+func TestTokenStoreGlobalSwitch(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "tokens.json")
+	store, err := OpenTokenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1_800_000_000, 0)
+	store.now = func() time.Time { return now }
+	token, full, err := store.Create(TokenCreateInput{Name: "switch", Permissions: []string{PermNodesView}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !store.Enabled() {
+		t.Fatal("new store should be enabled")
+	}
+	if err := store.SetEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	if store.Enabled() {
+		t.Fatal("store still enabled after SetEnabled(false)")
+	}
+	if _, ok := store.Authenticate(full, now); ok {
+		t.Fatal("token authenticated while AI access is disabled")
+	}
+	reopened, err := OpenTokenStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reopened.Enabled() {
+		t.Fatal("disabled state was not persisted")
+	}
+	if _, ok := reopened.Authenticate(full, now); ok {
+		t.Fatal("reopened store authenticated a token while disabled")
+	}
+	if len(reopened.List()) != 1 || reopened.List()[0].ID != token.ID {
+		t.Fatal("tokens were lost while disabled")
+	}
+	if err := reopened.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := reopened.Authenticate(full, now); !ok {
+		t.Fatal("token did not work again after re-enabling")
+	}
+	raw, _ := os.ReadFile(path)
+	if strings.Contains(string(raw), `"disabled":true`) {
+		t.Fatalf("disabled flag left in file: %s", raw)
+	}
+}

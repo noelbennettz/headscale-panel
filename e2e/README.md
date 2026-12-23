@@ -45,7 +45,9 @@ This directory is its own Go module, so playwright-go stays out of the root
 - `desktop4_ai_test.go` — AI access (endpoint card, create a token with
   selected permissions, one-time token dialog), Bearer REST `/api/overview`,
   `/api/call` and `/mcp` calls with the token, disallowed MCP tool refusal,
-  recent-activity card, then revoke and confirm the token returns 401.
+  dry-run preview leaving the node unchanged, the global switch (off returns
+  403 for REST and MCP, on restores access), recent-activity card, then revoke
+  and confirm the token returns 401.
 - `mobile_test.go` — 390×844: closed drawer off screen, hamburger opens the
   drawer via `body[data-nav=open]`, navigation closes it, theme toggle, dialogs
   fit the viewport, and every page has no horizontal overflow.

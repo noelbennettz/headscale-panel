@@ -53,6 +53,14 @@ destroy users and mint or revoke pre-auth keys.
   token holding `accounts.manage` can manage accounts, tokens and read the
   audit log, like an administrator; tokens without it cannot. The MCP endpoint
   `<HP_PATH>/mcp` accepts tokens only (no session cookie).
+- **Global AI access switch.** The admin-only switch on **AI access**
+  (`PUT /api/ai-access`) persists `disabled` in `tokens.json`; while off every
+  Bearer request to `/api/*` and `/mcp` returns 403 and tokens are not
+  validated. Browser sessions are unaffected so the switch can be turned back
+  on; tokens remain stored (and keep their expiry) until revoked. Dry-run
+  previews share the real handlers' argument, permission and zone checks, never
+  call a mutating CLI command or write the DNS file, and are audited with
+  `dry_run: true`.
 - **Login throttling.** Five failed attempts from one address lock it out for
   five minutes. Hash verification is constant-time.
 - **TLS.** The panel requires a certificate and key and has no plain-HTTP mode.
@@ -93,7 +101,8 @@ bind it to the tailnet interface when that matters.
   user to the group owning that file; it does not copy or store the file.
 - **Audit log.** Every operation run with a token (REST, `/api/call` or MCP)
   appends one JSON line to `audit.log` (0600): time, token ID and name, tool,
-  outcome, error message and duration; arguments and results are never logged.
+  dry-run flag when set, outcome, error message and duration; arguments and
+  results are never logged.
   The file rotates once to `audit.log.1` when it would exceed about 5 MiB.
   Session-cookie calls are not logged, and the file is a local plain-text log,
   not a tamper-evident store.

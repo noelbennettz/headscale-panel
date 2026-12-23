@@ -140,6 +140,8 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	api.Get("/tokens", h.tokenList)
 	api.Post("/tokens", h.tokenCreate)
 	api.Delete("/tokens/:id", h.tokenDelete)
+	api.Get("/ai-access", h.aiAccessGet)
+	api.Put("/ai-access", h.aiAccessSet)
 	api.Get("/audit", h.auditList)
 	api.Post("/settings/username", h.changeUsername)
 	api.Post("/settings/tls/reload", h.tlsReload)

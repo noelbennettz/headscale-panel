@@ -60,6 +60,8 @@ var accessRules = []accessRule{
 	{method: fiber.MethodGet, pattern: "/api/tokens", permission: auth.PermAccountsManage},
 	{method: fiber.MethodPost, pattern: "/api/tokens", permission: auth.PermAccountsManage},
 	{method: fiber.MethodDelete, pattern: "/api/tokens/:id", permission: auth.PermAccountsManage},
+	{method: fiber.MethodGet, pattern: "/api/ai-access", permission: auth.PermAccountsManage},
+	{method: fiber.MethodPut, pattern: "/api/ai-access", permission: auth.PermAccountsManage},
 	{method: fiber.MethodGet, pattern: "/api/audit", permission: auth.PermAccountsManage},
 
 	{method: fiber.MethodPost, pattern: "/api/settings/username", permission: auth.PermSettingsManage},

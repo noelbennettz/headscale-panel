@@ -14,29 +14,29 @@ import (
 
 var recordNameRE = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$`)
 
-// SaveRecords validates and writes the records file. It refuses when
-// extra_records_path is unset or the file is missing or not writable.
-func (m *Manager) SaveRecords(records []Record) error {
+// prepareRecords validates the records, resolves the target file and checks
+// that it exists, is a regular file and is writable. It changes nothing.
+func (m *Manager) prepareRecords(records []Record) (string, os.FileMode, []Record, error) {
 	if err := ValidateRecords(records); err != nil {
-		return err
+		return "", 0, nil, err
 	}
 	dns, _, err := m.readConfig()
 	if err != nil {
-		return err
+		return "", 0, nil, err
 	}
 	path := m.recordsPath(dns)
 	if path == "" {
-		return ErrNoRecordsPath
+		return "", 0, nil, ErrNoRecordsPath
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return fmt.Errorf("stat %s: %w", path, err)
+		return "", 0, nil, fmt.Errorf("stat %s: %w", path, err)
 	}
 	if info.IsDir() || !info.Mode().IsRegular() {
-		return fmt.Errorf("%s is not a regular file", path)
+		return "", 0, nil, fmt.Errorf("%s is not a regular file", path)
 	}
 	if err := writable(path); err != nil {
-		return err
+		return "", 0, nil, err
 	}
 	clean := make([]Record, 0, len(records))
 	for _, record := range records {
@@ -52,12 +52,33 @@ func (m *Manager) SaveRecords(records []Record) error {
 		}
 		return clean[i].Type < clean[j].Type
 	})
+	return path, info.Mode().Perm(), clean, nil
+}
+
+// CheckRecords runs every validation SaveRecords would run, including file
+// writability, and returns the sorted records that would be written without
+// touching the file.
+func (m *Manager) CheckRecords(records []Record) ([]Record, error) {
+	_, _, clean, err := m.prepareRecords(records)
+	if err != nil {
+		return nil, err
+	}
+	return clean, nil
+}
+
+// SaveRecords validates and writes the records file. It refuses when
+// extra_records_path is unset or the file is missing or not writable.
+func (m *Manager) SaveRecords(records []Record) error {
+	path, mode, clean, err := m.prepareRecords(records)
+	if err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(clean, "", "  ")
 	if err != nil {
 		return err
 	}
 	data = append(data, '\n')
-	if err := os.WriteFile(path, data, info.Mode().Perm()); err != nil {
+	if err := os.WriteFile(path, data, mode); err != nil {
 		return fmt.Errorf("write %s: %w", path, err)
 	}
 	return nil

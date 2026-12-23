@@ -59,8 +59,9 @@ func (t Token) Expired(now time.Time) bool {
 }
 
 type tokenFile struct {
-	Version int     `json:"version"`
-	Tokens  []Token `json:"tokens"`
+	Version  int     `json:"version"`
+	Disabled bool    `json:"disabled,omitempty"`
+	Tokens   []Token `json:"tokens"`
 }
 
 // TokenStore reads and writes tokens.json. The file is 0600 inside the 0700
@@ -69,8 +70,9 @@ type TokenStore struct {
 	path string
 	now  func() time.Time
 
-	mu     sync.Mutex
-	tokens []Token
+	mu       sync.Mutex
+	tokens   []Token
+	disabled bool
 }
 
 // OpenTokenStore reads the token file. A missing file means no tokens yet; a
@@ -84,39 +86,40 @@ func OpenTokenStore(path string) (*TokenStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", path, err)
 	}
-	tokens, err := parseTokens(data, path)
+	tokens, disabled, err := parseTokens(data, path)
 	if err != nil {
 		return nil, err
 	}
 	s.tokens = tokens
+	s.disabled = disabled
 	return s, nil
 }
 
-func parseTokens(data []byte, path string) ([]Token, error) {
+func parseTokens(data []byte, path string) ([]Token, bool, error) {
 	var file tokenFile
 	if err := json.Unmarshal(data, &file); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+		return nil, false, fmt.Errorf("parse %s: %w", path, err)
 	}
 	if file.Version > tokensFileVer {
-		return nil, fmt.Errorf("parse %s: file version %d is newer than this build (%d)", path, file.Version, tokensFileVer)
+		return nil, false, fmt.Errorf("parse %s: file version %d is newer than this build (%d)", path, file.Version, tokensFileVer)
 	}
 	if len(file.Tokens) > MaxTokens {
-		return nil, fmt.Errorf("parse %s: %d tokens, want at most %d", path, len(file.Tokens), MaxTokens)
+		return nil, false, fmt.Errorf("parse %s: %d tokens, want at most %d", path, len(file.Tokens), MaxTokens)
 	}
 	seen := make(map[string]bool, len(file.Tokens))
 	tokens := make([]Token, 0, len(file.Tokens))
 	for i := range file.Tokens {
 		token := file.Tokens[i]
 		if err := validateStoredToken(&token); err != nil {
-			return nil, fmt.Errorf("parse %s: token %q: %w", path, token.Name, err)
+			return nil, false, fmt.Errorf("parse %s: token %q: %w", path, token.Name, err)
 		}
 		if seen[token.ID] {
-			return nil, fmt.Errorf("parse %s: duplicate token id %q", path, token.ID)
+			return nil, false, fmt.Errorf("parse %s: duplicate token id %q", path, token.ID)
 		}
 		seen[token.ID] = true
 		tokens = append(tokens, token)
 	}
-	return tokens, nil
+	return tokens, file.Disabled, nil
 }
 
 func validTokenID(id string) bool {
@@ -305,6 +308,30 @@ func (s *TokenStore) newIDLocked() (string, error) {
 	return "", errors.New("could not allocate a token id")
 }
 
+// Enabled reports whether token access is globally allowed.
+func (s *TokenStore) Enabled() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.disabled
+}
+
+// SetEnabled flips the global AI access switch. When disabled every Bearer
+// token is refused; the tokens themselves stay stored and work again once
+// access is re-enabled.
+func (s *TokenStore) SetEnabled(enabled bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.disabled == !enabled {
+		return nil
+	}
+	s.disabled = !enabled
+	if err := s.saveLocked(); err != nil {
+		s.disabled = enabled
+		return err
+	}
+	return nil
+}
+
 // List returns every token, copied, without exposing the hash to callers that
 // build a response from it inadvertently (the HTTP layer still strips Hash).
 func (s *TokenStore) List() []Token {
@@ -362,6 +389,9 @@ func (s *TokenStore) Authenticate(raw string, now time.Time) (Principal, bool) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.disabled {
+		return Principal{}, false
+	}
 	for i := range s.tokens {
 		token := &s.tokens[i]
 		if token.ID != id {
@@ -392,7 +422,7 @@ func (s *TokenStore) Authenticate(raw string, now time.Time) (Principal, bool) {
 }
 
 func (s *TokenStore) saveLocked() error {
-	data, err := json.MarshalIndent(tokenFile{Version: tokensFileVer, Tokens: s.tokens}, "", "  ")
+	data, err := json.MarshalIndent(tokenFile{Version: tokensFileVer, Disabled: s.disabled, Tokens: s.tokens}, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -416,12 +446,30 @@ func bearerValue(header string) (string, bool) {
 	return token, true
 }
 
-func (a *Auth) bearerPrincipal(c fiber.Ctx) (Principal, bool) {
+// bearerCredential validates a Bearer header. status is 0 on success,
+// 401 for a missing/malformed/unknown/expired token, and 403 when the global
+// AI access switch is off.
+func (a *Auth) bearerCredential(c fiber.Ctx) (Principal, int) {
 	token, ok := bearerValue(c.Get(fiber.HeaderAuthorization))
 	if !ok {
-		return Principal{}, false
+		return Principal{}, fiber.StatusUnauthorized
 	}
-	return a.state.Tokens().Authenticate(token, a.now())
+	store := a.state.Tokens()
+	if !store.Enabled() {
+		return Principal{}, fiber.StatusForbidden
+	}
+	principal, ok := store.Authenticate(token, a.now())
+	if !ok {
+		return Principal{}, fiber.StatusUnauthorized
+	}
+	return principal, 0
+}
+
+func bearerFailure(c fiber.Ctx, status int) error {
+	if status == fiber.StatusForbidden {
+		return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "AI access is disabled"})
+	}
+	return unauthorized(c, true)
 }
 
 func unauthorized(c fiber.Ctx, bearer bool) error {
@@ -437,9 +485,9 @@ func unauthorized(c fiber.Ctx, bearer bool) error {
 func (a *Auth) APIAuth() fiber.Handler {
 	return func(c fiber.Ctx) error {
 		if header := c.Get(fiber.HeaderAuthorization); header != "" {
-			principal, ok := a.bearerPrincipal(c)
-			if !ok {
-				return unauthorized(c, true)
+			principal, status := a.bearerCredential(c)
+			if status != 0 {
+				return bearerFailure(c, status)
 			}
 			c.Locals(principalKey, principal)
 			return c.Next()
@@ -458,9 +506,9 @@ func (a *Auth) APIAuth() fiber.Handler {
 // Bearer guards routes that accept token credentials only, such as /mcp.
 func (a *Auth) Bearer() fiber.Handler {
 	return func(c fiber.Ctx) error {
-		principal, ok := a.bearerPrincipal(c)
-		if !ok {
-			return unauthorized(c, true)
+		principal, status := a.bearerCredential(c)
+		if status != 0 {
+			return bearerFailure(c, status)
 		}
 		c.Locals(principalKey, principal)
 		return c.Next()

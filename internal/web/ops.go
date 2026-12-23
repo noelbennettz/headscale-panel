@@ -46,6 +46,7 @@ type operation struct {
 	ReadOnly    bool
 	Schema      map[string]any
 	Run         func(h *handlers, p auth.Principal, args json.RawMessage) (any, error)
+	DryRun      func(h *handlers, p auth.Principal, args json.RawMessage) (any, error)
 }
 
 var operations = []operation{
@@ -87,7 +88,8 @@ var operations = []operation{
 			"key":  stringProp("Registration URL printed by tailscale up, or the bare auth request key."),
 			"user": stringProp("Headscale user name that will own the machine."),
 		}, "key", "user"),
-		Run: opRegisterNode,
+		Run:    opRegisterNode,
+		DryRun: dryRunRegisterNode,
 	},
 	{
 		Name: "rename_node", Permission: auth.PermNodesManage,
@@ -96,7 +98,8 @@ var operations = []operation{
 			"id":   intProp("Machine ID."),
 			"name": stringProp("New display name: letters, digits, dots, underscores or hyphens."),
 		}, "id", "name"),
-		Run: opRenameNode,
+		Run:    opRenameNode,
+		DryRun: dryRunRenameNode,
 	},
 	{
 		Name: "expire_node", Permission: auth.PermNodesManage,
@@ -106,7 +109,8 @@ var operations = []operation{
 			"mode": enumProp("now logs the machine out immediately; at sets expiry to at; disable clears expiry.", "now", "at", "disable"),
 			"at":   stringProp("RFC3339 timestamp, required when mode is at."),
 		}, "id", "mode"),
-		Run: opExpireNode,
+		Run:    opExpireNode,
+		DryRun: dryRunExpireNode,
 	},
 	{
 		Name: "set_node_tags", Permission: auth.PermNodesManage,
@@ -115,7 +119,8 @@ var operations = []operation{
 			"id":   intProp("Machine ID."),
 			"tags": stringArrayProp("Tags such as tag:server."),
 		}, "id", "tags"),
-		Run: opSetNodeTags,
+		Run:    opSetNodeTags,
+		DryRun: dryRunSetNodeTags,
 	},
 	{
 		Name: "set_node_routes", Permission: auth.PermNodesManage,
@@ -124,13 +129,15 @@ var operations = []operation{
 			"id":     intProp("Machine ID."),
 			"routes": stringArrayProp("CIDR ranges such as 192.168.1.0/24."),
 		}, "id", "routes"),
-		Run: opSetNodeRoutes,
+		Run:    opSetNodeRoutes,
+		DryRun: dryRunSetNodeRoutes,
 	},
 	{
 		Name: "delete_node", Permission: auth.PermNodesManage,
 		Description: "Delete a machine from Headscale. This cannot be undone.",
 		Schema:      schemaObject(map[string]any{"id": intProp("Machine ID.")}, "id"),
 		Run:         opDeleteNode,
+		DryRun:      dryRunDeleteNode,
 	},
 
 	{
@@ -147,7 +154,8 @@ var operations = []operation{
 			"display_name": stringProp("Optional display name."),
 			"email":        stringProp("Optional email address."),
 		}, "name"),
-		Run: opCreateUser,
+		Run:    opCreateUser,
+		DryRun: dryRunCreateUser,
 	},
 	{
 		Name: "rename_user", Permission: auth.PermHeadscaleUsersManage,
@@ -156,13 +164,15 @@ var operations = []operation{
 			"id":   intProp("User ID."),
 			"name": stringProp("New user name."),
 		}, "id", "name"),
-		Run: opRenameUser,
+		Run:    opRenameUser,
+		DryRun: dryRunRenameUser,
 	},
 	{
 		Name: "delete_user", Permission: auth.PermHeadscaleUsersManage,
 		Description: "Delete a Headscale user and its pre-auth keys. This cannot be undone.",
 		Schema:      schemaObject(map[string]any{"id": intProp("User ID.")}, "id"),
 		Run:         opDeleteUser,
+		DryRun:      dryRunDeleteUser,
 	},
 
 	{
@@ -181,19 +191,22 @@ var operations = []operation{
 			"ephemeral":  boolProp("Whether machines registered with the key are ephemeral."),
 			"tags":       stringArrayProp("Optional tags applied to machines registered with the key."),
 		}, "user_id"),
-		Run: opCreateKey,
+		Run:    opCreateKey,
+		DryRun: dryRunCreateKey,
 	},
 	{
 		Name: "expire_key", Permission: auth.PermKeysManage,
 		Description: "Expire a pre-auth key immediately.",
 		Schema:      schemaObject(map[string]any{"id": intProp("Pre-auth key ID.")}, "id"),
 		Run:         opExpireKey,
+		DryRun:      dryRunExpireKey,
 	},
 	{
 		Name: "delete_key", Permission: auth.PermKeysManage,
 		Description: "Delete a pre-auth key.",
 		Schema:      schemaObject(map[string]any{"id": intProp("Pre-auth key ID.")}, "id"),
 		Run:         opDeleteKey,
+		DryRun:      dryRunDeleteKey,
 	},
 
 	{
@@ -213,6 +226,7 @@ var operations = []operation{
 		Description: "Check and save a HuJSON policy. Requires Headscale database policy mode.",
 		Schema:      schemaObject(map[string]any{"text": stringProp("Full HuJSON policy text.")}, "text"),
 		Run:         opSetPolicy,
+		DryRun:      dryRunSetPolicy,
 	},
 
 	{
@@ -239,8 +253,25 @@ var operations = []operation{
 				},
 			},
 		}, "records"),
-		Run: opSetDNSRecords,
+		Run:    opSetDNSRecords,
+		DryRun: dryRunSetDNSRecords,
 	},
+}
+
+// init advertises the dry_run argument on every mutating operation's schema.
+func init() {
+	for i := range operations {
+		op := &operations[i]
+		if op.ReadOnly || op.DryRun == nil {
+			continue
+		}
+		props, _ := op.Schema["properties"].(map[string]any)
+		if props == nil {
+			props = map[string]any{}
+			op.Schema["properties"] = props
+		}
+		props["dry_run"] = boolProp("Preview the effect without changing anything. Read-only operations ignore this flag.")
+	}
 }
 
 var operationIndex = func() map[string]*operation {
@@ -331,7 +362,21 @@ func (h *handlers) invokeOperation(p auth.Principal, tool operation, raw json.Ra
 		if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 			raw = json.RawMessage("{}")
 		}
-		result, err = tool.Run(h, p, raw)
+		dryRun := false
+		if !tool.ReadOnly && tool.DryRun != nil {
+			var flag struct {
+				DryRun bool `json:"dry_run"`
+			}
+			if json.Unmarshal(raw, &flag) == nil {
+				dryRun = flag.DryRun
+			}
+		}
+		entry.DryRun = dryRun
+		if dryRun && tool.DryRun != nil {
+			result, err = tool.DryRun(h, p, raw)
+		} else {
+			result, err = tool.Run(h, p, raw)
+		}
 	}
 	entry.DurationMS = time.Since(started).Milliseconds()
 	if p.Role == auth.RoleToken {
@@ -645,188 +690,75 @@ func opGetNode(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) 
 }
 
 func opRegisterNode(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		Key  string `json:"key"`
-		User string `json:"user"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
+	args, err := prepareRegisterNode(h, p, raw)
+	if err != nil {
 		return nil, err
 	}
-	key, err := normalizeRegistrationKey(args.Key)
-	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
-	}
-	user, err := validateUserName(args.User)
-	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
-	}
-	if !p.AllowsAllHeadscaleUsers() {
-		users, listErr := h.hs.Users(context.Background())
-		if listErr != nil {
-			return nil, opFail(fiber.StatusBadGateway, "%s", listErr.Error())
-		}
-		allowed := false
-		for _, candidate := range users {
-			if candidate.Name == user {
-				allowed = p.CanAccessHeadscaleUser(candidate.ID)
-				break
-			}
-		}
-		if !allowed {
-			return nil, opFail(fiber.StatusForbidden, "this account may only register machines for users in its zones")
-		}
-	}
-	if err := h.hs.RegisterNode(context.Background(), key, user); err != nil {
+	if err := h.hs.RegisterNode(context.Background(), args.Key, args.User); err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
 }
 
 func opRenameNode(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		ID   uint64 `json:"id"`
-		Name string `json:"name"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
-		return nil, err
-	}
-	if err := requireID(args.ID); err != nil {
-		return nil, err
-	}
-	allowed, scopeErr := h.nodeInScopeFor(p, args.ID)
-	if scopeErr != nil {
-		return nil, opFail(fiber.StatusBadGateway, "%s", scopeErr.Error())
-	}
-	if !allowed {
-		return nil, opFail(fiber.StatusForbidden, "this account may only manage machines in its zones")
-	}
-	name, err := validateNodeName(args.Name)
+	args, err := prepareRenameNode(h, p, raw)
 	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
+		return nil, err
 	}
-	if err := h.hs.NodeRename(context.Background(), args.ID, name); err != nil {
+	if err := h.hs.NodeRename(context.Background(), args.ID, args.Name); err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
 }
 
 func opExpireNode(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		ID   uint64 `json:"id"`
-		Mode string `json:"mode"`
-		At   string `json:"at"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
+	args, err := prepareExpireNode(h, p, raw)
+	if err != nil {
 		return nil, err
 	}
-	if err := requireID(args.ID); err != nil {
-		return nil, err
-	}
-	allowed, scopeErr := h.nodeInScopeFor(p, args.ID)
-	if scopeErr != nil {
-		return nil, opFail(fiber.StatusBadGateway, "%s", scopeErr.Error())
-	}
-	if !allowed {
-		return nil, opFail(fiber.StatusForbidden, "this account may only manage machines in its zones")
-	}
-	var err error
+	var expireErr error
 	switch args.Mode {
 	case "now":
-		err = h.hs.NodeExpire(context.Background(), args.ID)
+		expireErr = h.hs.NodeExpire(context.Background(), args.ID)
 	case "disable":
-		err = h.hs.NodeExpiryDisable(context.Background(), args.ID)
+		expireErr = h.hs.NodeExpiryDisable(context.Background(), args.ID)
 	case "at":
-		at, parseErr := parseExpiryTime(args.At)
-		if parseErr != nil {
-			return nil, opFail(fiber.StatusBadRequest, "%s", parseErr.Error())
-		}
-		err = h.hs.NodeExpireAt(context.Background(), args.ID, at)
-	default:
-		return nil, opFail(fiber.StatusBadRequest, "mode must be now, at or disable")
+		expireErr = h.hs.NodeExpireAt(context.Background(), args.ID, args.At)
 	}
-	if err != nil {
-		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
+	if expireErr != nil {
+		return nil, opFail(fiber.StatusBadGateway, "%s", expireErr.Error())
 	}
 	return fiber.Map{"ok": true}, nil
 }
 
 func opSetNodeTags(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		ID   uint64   `json:"id"`
-		Tags []string `json:"tags"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
-		return nil, err
-	}
-	if err := requireID(args.ID); err != nil {
-		return nil, err
-	}
-	allowed, scopeErr := h.nodeInScopeFor(p, args.ID)
-	if scopeErr != nil {
-		return nil, opFail(fiber.StatusBadGateway, "%s", scopeErr.Error())
-	}
-	if !allowed {
-		return nil, opFail(fiber.StatusForbidden, "this account may only manage machines in its zones")
-	}
-	tags, err := validateTags(args.Tags)
+	args, err := prepareNodeTags(h, p, raw)
 	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
+		return nil, err
 	}
-	if len(tags) == 0 {
-		return nil, opFail(fiber.StatusBadRequest, "headscale cannot remove every tag from a node; choose at least one tag")
-	}
-	if err := h.hs.NodeSetTags(context.Background(), args.ID, tags); err != nil {
+	if err := h.hs.NodeSetTags(context.Background(), args.ID, args.Tags); err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
 }
 
 func opSetNodeRoutes(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		ID     uint64   `json:"id"`
-		Routes []string `json:"routes"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
-		return nil, err
-	}
-	if err := requireID(args.ID); err != nil {
-		return nil, err
-	}
-	allowed, scopeErr := h.nodeInScopeFor(p, args.ID)
-	if scopeErr != nil {
-		return nil, opFail(fiber.StatusBadGateway, "%s", scopeErr.Error())
-	}
-	if !allowed {
-		return nil, opFail(fiber.StatusForbidden, "this account may only manage machines in its zones")
-	}
-	routes, err := validateRoutes(args.Routes)
+	args, err := prepareNodeRoutes(h, p, raw)
 	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
+		return nil, err
 	}
-	if err := h.hs.NodeApproveRoutes(context.Background(), args.ID, routes); err != nil {
+	if err := h.hs.NodeApproveRoutes(context.Background(), args.ID, args.Routes); err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
 }
 
 func opDeleteNode(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		ID uint64 `json:"id"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
+	id, err := prepareNodeID(h, p, raw)
+	if err != nil {
 		return nil, err
 	}
-	if err := requireID(args.ID); err != nil {
-		return nil, err
-	}
-	allowed, scopeErr := h.nodeInScopeFor(p, args.ID)
-	if scopeErr != nil {
-		return nil, opFail(fiber.StatusBadGateway, "%s", scopeErr.Error())
-	}
-	if !allowed {
-		return nil, opFail(fiber.StatusForbidden, "this account may only manage machines in its zones")
-	}
-	if err := h.hs.NodeDelete(context.Background(), args.ID); err != nil {
+	if err := h.hs.NodeDelete(context.Background(), id); err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
@@ -864,81 +796,33 @@ func userInScope(h *handlers, p auth.Principal, id uint64) (bool, error) {
 }
 
 func opCreateUser(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		Name        string `json:"name"`
-		DisplayName string `json:"display_name"`
-		Email       string `json:"email"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
+	args, err := prepareCreateUser(h, p, raw)
+	if err != nil {
 		return nil, err
 	}
-	name, err := validateUserName(args.Name)
-	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
-	}
-	displayName, err := validateDisplayName(args.DisplayName)
-	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
-	}
-	email, err := validateEmail(args.Email)
-	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
-	}
-	if !p.AllowsAllHeadscaleUsers() {
-		return nil, opFail(fiber.StatusForbidden, "a zone-scoped token cannot create headscale users")
-	}
-	if err := h.hs.UserCreate(context.Background(), name, displayName, email); err != nil {
+	if err := h.hs.UserCreate(context.Background(), args.Name, args.DisplayName, args.Email); err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
 }
 
 func opRenameUser(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		ID   uint64 `json:"id"`
-		Name string `json:"name"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
-		return nil, err
-	}
-	if err := requireID(args.ID); err != nil {
-		return nil, err
-	}
-	allowed, scopeErr := userInScope(h, p, args.ID)
-	if scopeErr != nil {
-		return nil, opFail(fiber.StatusBadGateway, "%s", scopeErr.Error())
-	}
-	if !allowed {
-		return nil, opFail(fiber.StatusForbidden, "this account may only manage users in its zones")
-	}
-	name, err := validateUserName(args.Name)
+	args, err := prepareRenameUser(h, p, raw)
 	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
+		return nil, err
 	}
-	if err := h.hs.UserRename(context.Background(), args.ID, name); err != nil {
+	if err := h.hs.UserRename(context.Background(), args.ID, args.Name); err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
 }
 
 func opDeleteUser(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		ID uint64 `json:"id"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
+	id, err := prepareUserID(h, p, raw)
+	if err != nil {
 		return nil, err
 	}
-	if err := requireID(args.ID); err != nil {
-		return nil, err
-	}
-	allowed, scopeErr := userInScope(h, p, args.ID)
-	if scopeErr != nil {
-		return nil, opFail(fiber.StatusBadGateway, "%s", scopeErr.Error())
-	}
-	if !allowed {
-		return nil, opFail(fiber.StatusForbidden, "this account may only manage users in its zones")
-	}
-	if err := h.hs.UserDelete(context.Background(), args.ID); err != nil {
+	if err := h.hs.UserDelete(context.Background(), id); err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
@@ -959,35 +843,11 @@ func opListKeys(h *handlers, p auth.Principal, raw json.RawMessage) (any, error)
 }
 
 func opCreateKey(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		UserID     uint64   `json:"user_id"`
-		Expiration string   `json:"expiration"`
-		Reusable   bool     `json:"reusable"`
-		Ephemeral  bool     `json:"ephemeral"`
-		Tags       []string `json:"tags"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
+	args, err := prepareCreateKey(h, p, raw)
+	if err != nil {
 		return nil, err
 	}
-	if args.UserID == 0 {
-		return nil, opFail(fiber.StatusBadRequest, "choose a user for the key")
-	}
-	if !p.CanAccessHeadscaleUser(args.UserID) {
-		return nil, opFail(fiber.StatusForbidden, "this account may only create keys for users in its zones")
-	}
-	expiration := args.Expiration
-	if expiration == "" {
-		expiration = "1h"
-	}
-	expiration, err := validateDuration(expiration)
-	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
-	}
-	tags, err := validateTags(args.Tags)
-	if err != nil {
-		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
-	}
-	key, err := h.hs.KeyCreate(context.Background(), args.UserID, expiration, args.Reusable, args.Ephemeral, tags)
+	key, err := h.hs.KeyCreate(context.Background(), args.UserID, args.Expiration, args.Reusable, args.Ephemeral, args.Tags)
 	if err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
@@ -995,46 +855,22 @@ func opCreateKey(h *handlers, p auth.Principal, raw json.RawMessage) (any, error
 }
 
 func opExpireKey(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		ID uint64 `json:"id"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
+	id, err := prepareKeyID(h, p, raw)
+	if err != nil {
 		return nil, err
 	}
-	if err := requireID(args.ID); err != nil {
-		return nil, err
-	}
-	allowed, scopeErr := h.keyInScopeFor(p, args.ID)
-	if scopeErr != nil {
-		return nil, opFail(fiber.StatusBadGateway, "%s", scopeErr.Error())
-	}
-	if !allowed {
-		return nil, opFail(fiber.StatusForbidden, "this account may only manage keys for users in its zones")
-	}
-	if err := h.hs.KeyExpire(context.Background(), args.ID); err != nil {
+	if err := h.hs.KeyExpire(context.Background(), id); err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
 }
 
 func opDeleteKey(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		ID uint64 `json:"id"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
+	id, err := prepareKeyID(h, p, raw)
+	if err != nil {
 		return nil, err
 	}
-	if err := requireID(args.ID); err != nil {
-		return nil, err
-	}
-	allowed, scopeErr := h.keyInScopeFor(p, args.ID)
-	if scopeErr != nil {
-		return nil, opFail(fiber.StatusBadGateway, "%s", scopeErr.Error())
-	}
-	if !allowed {
-		return nil, opFail(fiber.StatusForbidden, "this account may only manage keys for users in its zones")
-	}
-	if err := h.hs.KeyDelete(context.Background(), args.ID); err != nil {
+	if err := h.hs.KeyDelete(context.Background(), id); err != nil {
 		return nil, opFail(fiber.StatusBadGateway, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
@@ -1080,16 +916,11 @@ func opCheckPolicy(h *handlers, p auth.Principal, raw json.RawMessage) (any, err
 }
 
 func opSetPolicy(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		Text string `json:"text"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
+	text, err := preparePolicyText(raw)
+	if err != nil {
 		return nil, err
 	}
-	if err := validatePolicyText(args.Text); err != nil {
-		return nil, err
-	}
-	if err := h.hs.PolicySet(context.Background(), args.Text+"\n"); err != nil {
+	if err := h.hs.PolicySet(context.Background(), text); err != nil {
 		return nil, opFail(fiber.StatusBadRequest, "%s", err.Error())
 	}
 	return fiber.Map{"ok": true}, nil
@@ -1100,16 +931,11 @@ func opGetDNS(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
 }
 
 func opSetDNSRecords(h *handlers, p auth.Principal, raw json.RawMessage) (any, error) {
-	var args struct {
-		Records []dnsconf.Record `json:"records"`
-	}
-	if err := decodeArgs(raw, &args); err != nil {
+	records, err := prepareDNSRecords(raw)
+	if err != nil {
 		return nil, err
 	}
-	if args.Records == nil {
-		args.Records = []dnsconf.Record{}
-	}
-	if err := h.dns.SaveRecords(args.Records); err != nil {
+	if err := h.dns.SaveRecords(records); err != nil {
 		switch {
 		case errors.Is(err, dnsconf.ErrNotWritable):
 			return nil, opFail(fiber.StatusForbidden, "%s", err.Error())

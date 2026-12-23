@@ -67,6 +67,8 @@ func TestMatchAccessRule(t *testing.T) {
 		{http.MethodGet, "/api/tools", true, ""},
 		{http.MethodPost, "/api/policy/check", true, "policy.view"},
 		{http.MethodGet, "/api/tokens", true, "accounts.manage"},
+		{http.MethodGet, "/api/ai-access", true, "accounts.manage"},
+		{http.MethodPut, "/api/ai-access", true, "accounts.manage"},
 		{http.MethodGet, "/api/unknown", false, ""},
 	}
 	for _, tc := range cases {

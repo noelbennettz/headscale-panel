@@ -77,11 +77,39 @@ func TestDesktopAIAccessTokensAndMCP(t *testing.T) {
 		t.Fatalf("mcp disallowed call = %d %s", status, raw)
 	}
 
+	// Dry run previews a destructive change without applying it.
+	status, raw = bearerHTTP(t, http.MethodPost, "/api/call", token, `{"tool":"rename_node","arguments":{"id":1,"name":"dry-run-name","dry_run":true}}`)
+	if status != http.StatusOK || !strings.Contains(raw, `"dry_run":true`) || !strings.Contains(raw, "laptop-e2e") {
+		t.Fatalf("dry-run rename = %d %s", status, raw)
+	}
+	status, raw = bearerHTTP(t, http.MethodGet, "/api/nodes/1", token, "")
+	if status != http.StatusOK || !strings.Contains(raw, `"name":"laptop-e2e"`) || strings.Contains(raw, "dry-run-name") {
+		t.Fatalf("dry run changed the node = %d %s", status, raw)
+	}
+
 	admin.clickText(".sidebar a.nav-item", "Overview")
 	admin.waitText("Everything this headscale server runs")
 	admin.clickText(".sidebar a.nav-item", "AI access")
 	admin.waitText("Recent activity")
 	admin.waitText("list_nodes")
+	admin.waitText("dry run")
+	admin.expectText("Allow AI access")
+	admin.assertNoOverflow()
+
+	// Global switch: off rejects the token, on restores it.
+	admin.clickText(".switch", "Allow AI access")
+	admin.waitFn("(() => { const el = document.querySelector('#main .card input[type=checkbox]'); return el && el.checked === false; })()")
+	if status, raw = bearerHTTP(t, http.MethodGet, "/api/overview", token, ""); status != http.StatusForbidden || !strings.Contains(raw, "AI access is disabled") {
+		t.Fatalf("token while switch off = %d %s", status, raw)
+	}
+	if status, _ = bearerHTTP(t, http.MethodPost, "/mcp", token, `{"jsonrpc":"2.0","id":3,"method":"ping"}`); status != http.StatusForbidden {
+		t.Fatalf("mcp while switch off = %d", status)
+	}
+	admin.clickText(".switch", "Allow AI access")
+	admin.waitFn("(() => { const el = document.querySelector('#main .card input[type=checkbox]'); return el && el.checked === true; })()")
+	if status, raw = bearerHTTP(t, http.MethodGet, "/api/overview", token, ""); status != http.StatusOK {
+		t.Fatalf("token after switch on = %d %s", status, raw)
+	}
 
 	admin.rowMenu("e2e-ai", "Revoke")
 	admin.waitSelector(".dialog")

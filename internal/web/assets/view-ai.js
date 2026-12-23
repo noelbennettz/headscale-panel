@@ -14,6 +14,34 @@ function detailRow(label, value) {
 	return el("tr", {}, el("td", { class: "dim", text: label }), el("td", {}, content));
 }
 
+function accessCard(app, enabled) {
+	const box = checkbox(t("Allow AI access"), enabled);
+	const status = badge(enabled ? t("Active") : t("Disabled"), enabled ? "ok" : "bad");
+	const hint = el("span", { class: "hint", text: t("When off, every AI token is rejected; browser sessions are unaffected.") });
+	box.input.addEventListener("change", async () => {
+		const wanted = box.input.checked;
+		box.input.disabled = true;
+		try {
+			await api("/ai-access", { method: "PUT", body: { enabled: wanted } });
+			snack(t(wanted ? "AI access enabled." : "AI access disabled."));
+			await app.refresh();
+		} catch (err) {
+			box.input.checked = !wanted;
+			box.input.disabled = false;
+			snack(err.message, { bad: true });
+		}
+	});
+	return el("div", { class: "card" },
+		el("div", { class: "card-head" },
+			el("h3", { text: t("Global AI access") }),
+			status,
+		),
+		el("div", { class: "card-body stack" },
+			el("div", { class: "field" }, box.node, hint),
+		),
+	);
+}
+
 function endpointCard() {
 	const base = `${window.location.origin}${router.BASE}`;
 	const copyable = (value) => el("span", { class: "row-actions" },
@@ -177,7 +205,7 @@ function activityCard(entries) {
 				el("tbody", {}, ...rows.map((entry) => el("tr", {},
 					el("td", { text: epoch(Date.parse(entry.time) / 1000) }),
 					el("td", { text: entry.token_name || "—" }),
-					el("td", {}, el("span", { class: "mono", text: entry.tool })),
+					el("td", {}, el("span", { class: "mono", text: entry.dry_run ? `${entry.tool} · ${t("dry run")}` : entry.tool })),
 					el("td", {}, entry.ok
 						? badge(t("Active"), "ok")
 						: el("span", {}, badge(t("Error"), "bad"), " ", el("span", { class: "dim", text: entry.error || "" }))),
@@ -189,12 +217,14 @@ function activityCard(entries) {
 }
 
 export async function renderAI(app) {
-	const [data, audit] = await Promise.all([
+	const [data, audit, access] = await Promise.all([
 		api("/tokens"),
 		api("/audit?limit=20"),
+		api("/ai-access"),
 	]);
 	const tokens = (data && data.tokens) || [];
 	const entries = (audit && audit.entries) || [];
+	const aiEnabled = !access || access.enabled !== false;
 
 	const table = createTable({
 		columns: [
@@ -230,6 +260,7 @@ export async function renderAI(app) {
 		pageHead(t("AI access"), t("Tokens that let MCP clients and scripts operate this panel."), [
 			button(t("New token"), { role: "filled", iconName: "add", onClick: () => createTokenDialog(app) }),
 		]),
+		accessCard(app, aiEnabled),
 		endpointCard(),
 		table.el,
 		activityCard(entries),

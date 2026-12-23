@@ -25,7 +25,8 @@ and auth keys of selected Headscale users (zones), and a read-only viewer. An
 **AI access** page manages Bearer tokens (permissions, zones, expiry) that let
 MCP clients and scripts use the same `<hidden-path>/api/*` operations and the
 `<hidden-path>/mcp` MCP endpoint without a browser session; token calls are
-audited. The
+audited, a global switch revokes all AI access at once, and mutating operations
+support dry-run previews. The
 look follows Material 3 (Android 14) in a black-and-white, Tailscale-like
 palette: dark surfaces with a white primary, light surfaces with a black
 primary, 20px cards, 28px dialogs, pill controls and filled fields; the login
