@@ -37,7 +37,8 @@ func TestTokenStoreLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(raw), full) || strings.Contains(string(raw), strings.Split(full, "_")[2]) {
+	secret := strings.TrimPrefix(full, TokenPrefix+token.ID+"_")
+	if strings.Contains(string(raw), full) || strings.Contains(string(raw), secret) {
 		t.Fatal("tokens.json contains the secret")
 	}
 	info, err := os.Stat(path)
