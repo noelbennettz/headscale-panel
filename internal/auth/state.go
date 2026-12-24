@@ -13,6 +13,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,7 +187,8 @@ func (s *State) SetUser(name string) error {
 		return fmt.Errorf("the login name %q is already used by a panel user", name)
 	}
 	if err := writeFileAtomic(filepath.Join(s.dir, userFileName), []byte(name+"\n"), 0o600); err != nil {
-		return err
+		log.Printf("write %s: %v", userFileName, err)
+		return errors.New("the login name could not be saved")
 	}
 	s.mu.Lock()
 	s.user = name
@@ -210,12 +212,16 @@ func (s *State) SetPassword(password string) error {
 	if len(password) < MinPasswordLength {
 		return fmt.Errorf("the password must be at least %d characters", MinPasswordLength)
 	}
+	if len(password) > MaxPasswordLength {
+		return fmt.Errorf("the password is longer than %d bytes", MaxPasswordLength)
+	}
 	encoded, err := HashPassword(password)
 	if err != nil {
 		return err
 	}
 	if err := writeFileAtomic(filepath.Join(s.dir, hashFileName), []byte(encoded+"\n"), 0o600); err != nil {
-		return err
+		log.Printf("write %s: %v", hashFileName, err)
+		return errors.New("the password could not be saved")
 	}
 	s.mu.Lock()
 	s.hash = encoded

@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"strconv"
@@ -60,53 +61,146 @@ func (c *Client) run(ctx context.Context, args ...string) (string, error) {
 		}
 		message := extractError(stderr.String(), stdout.String())
 		if message == "" {
-			message = err.Error()
+			log.Printf("headscale %s command failed without output: %v", argsName(args), err)
+			message = "headscale command failed"
 		}
+		message = redactPath(message, c.config, "the headscale config")
 		return "", errors.New(message)
 	}
 	return strings.TrimSpace(stdout.String()), nil
 }
 
-// extractError finds the useful sentence in headscale's stderr. Plain CLI
-// failures print "Error: ..."; logrus startup failures print error="...".
+func argsName(args []string) string {
+	if len(args) >= 2 {
+		return args[0] + " " + args[1]
+	}
+	if len(args) == 1 {
+		return args[0]
+	}
+	return ""
+}
+
+func redactPath(message, path, replacement string) string {
+	if path == "" {
+		return message
+	}
+	return strings.ReplaceAll(message, path, replacement)
+}
+
+// extractError finds the useful sentence in headscale's stderr. It recognises
+// the CLI's "Error: ..." lines (anchored at the start of a line), logrus
+// error="..." fields with logfmt escaping, logrus error/fatal msg fields, and
+// the gRPC "rpc error: code = ... desc = ..." form.
 func extractError(stderr, stdout string) string {
-	for _, raw := range []string{stderr, stdout} {
-		lines := strings.Split(raw, "\n")
-		for _, line := range lines {
+	sources := []string{stderr, stdout}
+	for _, raw := range sources {
+		for _, line := range strings.Split(raw, "\n") {
 			line = strings.TrimSpace(line)
-			if line == "" {
-				continue
-			}
-			if i := strings.Index(line, "Error: "); i >= 0 {
-				return cleanError(line[i+len("Error: "):])
-			}
-			if i := strings.Index(line, `error="`); i >= 0 {
-				rest := line[i+len(`error="`):]
-				if j := strings.Index(rest, `"`); j >= 0 {
-					return cleanError(rest[:j])
+			if strings.HasPrefix(line, "Error: ") {
+				if message := cleanError(line[len("Error: "):]); message != "" {
+					return message
 				}
 			}
 		}
-		for _, line := range lines {
-			if line = strings.TrimSpace(line); line != "" {
-				return cleanError(line)
+	}
+	for _, raw := range sources {
+		for _, line := range strings.Split(raw, "\n") {
+			line = strings.TrimSpace(line)
+			if value, ok := logfmtValue(line, "error"); ok {
+				if message := cleanError(value); message != "" {
+					return message
+				}
+			}
+		}
+	}
+	for _, raw := range sources {
+		for _, line := range strings.Split(raw, "\n") {
+			line = strings.TrimSpace(line)
+			if level, ok := logfmtValue(line, "level"); ok && (level == "error" || level == "fatal" || level == "panic") {
+				if value, ok := logfmtValue(line, "msg"); ok {
+					if message := cleanError(value); message != "" {
+						return message
+					}
+				}
+			}
+		}
+	}
+	for _, raw := range sources {
+		for _, line := range strings.Split(raw, "\n") {
+			if message := cleanError(strings.TrimSpace(line)); message != "" {
+				return message
 			}
 		}
 	}
 	return ""
 }
 
-func cleanError(message string) string {
-	if i := strings.Index(message, "rpc error: code = "); i >= 0 {
-		if d := strings.Index(message[i:], "desc = "); d >= 0 {
-			message = message[i+d+len("desc = "):]
+// logfmtValue extracts one key="quoted value" or key=value field from a
+// logrus-style line. A field boundary keeps "error" from matching "someerror".
+func logfmtValue(line, key string) (string, bool) {
+	needle := key + "="
+	for start := 0; start < len(line); {
+		index := strings.Index(line[start:], needle)
+		if index < 0 {
+			return "", false
 		}
+		pos := start + index
+		start = pos + len(needle)
+		if pos > 0 && line[pos-1] != ' ' && line[pos-1] != '\t' {
+			continue
+		}
+		if start >= len(line) {
+			return "", false
+		}
+		if line[start] == '"' {
+			end := start + 1
+			for end < len(line) {
+				switch line[end] {
+				case '\\':
+					end += 2
+					continue
+				case '"':
+					if decoded, err := strconv.Unquote(line[start : end+1]); err == nil {
+						return decoded, true
+					}
+					return line[start+1 : end], true
+				}
+				end++
+			}
+			return "", false
+		}
+		end := start
+		for end < len(line) && line[end] != ' ' && line[end] != '\t' {
+			end++
+		}
+		if end == start {
+			return "", false
+		}
+		return line[start:end], true
+	}
+	return "", false
+}
+
+func cleanError(message string) string {
+	if desc := grpcDescription(message); desc != "" {
+		message = desc
 	}
 	message = strings.TrimSpace(message)
 	if len(message) > 300 {
 		message = message[:300] + "..."
 	}
 	return message
+}
+
+func grpcDescription(message string) string {
+	i := strings.Index(message, "rpc error: code = ")
+	if i < 0 {
+		return ""
+	}
+	if d := strings.Index(message[i:], "desc = "); d >= 0 {
+		return message[i+d+len("desc = "):]
+	}
+	return ""
 }
 
 func decodeList[T any](raw string) ([]T, error) {
@@ -180,8 +274,10 @@ func (c *Client) PolicyCheck(ctx context.Context, text string) error {
 		return err
 	}
 	defer cleanup()
-	_, err = c.run(ctx, "policy", "check", "-f", path)
-	return err
+	if _, err := c.run(ctx, "policy", "check", "-f", path); err != nil {
+		return errors.New(redactPath(err.Error(), path, "the policy file"))
+	}
+	return nil
 }
 
 // PolicySet validates the policy against the live server and stores it. It
@@ -193,16 +289,17 @@ func (c *Client) PolicySet(ctx context.Context, text string) error {
 	}
 	defer cleanup()
 	if _, err := c.run(ctx, "policy", "check", "-f", path); err != nil {
-		return err
+		return errors.New(redactPath(err.Error(), path, "the policy file"))
 	}
 	if _, err := c.run(ctx, "policy", "set", "-f", path); err != nil {
-		return err
+		return errors.New(redactPath(err.Error(), path, "the policy file"))
 	}
 	return nil
 }
 
 // writePolicyFile writes text to a temporary HuJSON file for policy check/set
-// and returns its path with the cleanup that removes it.
+// and returns its path with the cleanup that removes it. Failures never expose
+// the internal path or write error to callers.
 func (c *Client) writePolicyFile(text string) (string, func(), error) {
 	dir := c.tmpDir
 	if dir == "" {
@@ -210,18 +307,21 @@ func (c *Client) writePolicyFile(text string) (string, func(), error) {
 	}
 	file, err := os.CreateTemp(dir, "policy-*.hujson")
 	if err != nil {
-		return "", nil, fmt.Errorf("cannot create a temporary policy file: %w", err)
+		log.Printf("create temporary policy file: %v", err)
+		return "", nil, errors.New("cannot create a temporary policy file")
 	}
 	path := file.Name()
 	cleanup := func() { os.Remove(path) }
 	if _, err := file.WriteString(text); err != nil {
 		file.Close()
 		cleanup()
-		return "", nil, fmt.Errorf("cannot write the temporary policy file: %w", err)
+		log.Printf("write temporary policy file: %v", err)
+		return "", nil, errors.New("cannot write the temporary policy file")
 	}
 	if err := file.Close(); err != nil {
 		cleanup()
-		return "", nil, fmt.Errorf("cannot write the temporary policy file: %w", err)
+		log.Printf("close temporary policy file: %v", err)
+		return "", nil, errors.New("cannot write the temporary policy file")
 	}
 	return path, cleanup, nil
 }

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"log"
 	"time"
 
 	"github.com/gofiber/fiber/v3"
@@ -67,7 +68,8 @@ func (h *handlers) tlsReload(c fiber.Ctx) error {
 		return fail(c, fiber.StatusServiceUnavailable, "certificate reload is not available")
 	}
 	if err := h.tls.Reload(); err != nil {
-		return fail(c, fiber.StatusBadGateway, err.Error())
+		log.Printf("TLS certificate reload: %v", err)
+		return fail(c, fiber.StatusBadGateway, "could not reload the TLS certificate")
 	}
 	return c.JSON(fiber.Map{"ok": true})
 }

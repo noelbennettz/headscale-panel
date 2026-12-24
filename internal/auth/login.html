@@ -256,11 +256,11 @@
 				</div>
 				<div class="field">
 					<label for="password">{{.Text.Repeat}}</label>
-					<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required>
+					<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
 				</div>
 				<div class="field">
 					<label for="confirm">{{.Text.Confirm}}</label>
-					<input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required>
+					<input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
 				</div>
 				<button type="submit">{{.Text.Save}}</button>
 			</form>
@@ -279,7 +279,7 @@
 				</div>
 				<div class="field">
 					<label for="password">{{.Text.Password}}</label>
-					<input id="password" name="password" type="password" autocomplete="current-password" required>
+					<input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required>
 				</div>
 				<button type="submit">{{.Text.SignIn}}</button>
 			</form>

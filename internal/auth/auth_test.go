@@ -1,8 +1,11 @@
 package auth
 
 import (
+	"encoding/base64"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -90,6 +93,11 @@ func TestSessionToken(t *testing.T) {
 	if _, ok := a.sessionPrincipal(token); !ok {
 		t.Fatal("fresh token rejected")
 	}
+	encoded, _, _ := strings.Cut(token, ".")
+	decoded, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil || !strings.HasPrefix(string(decoded), "v3|builtin|") {
+		t.Fatalf("builtin payload = %q (err %v), want the v3 builtin format", decoded, err)
+	}
 	if _, ok := a.sessionPrincipal(token + "x"); ok {
 		t.Fatal("malformed token accepted")
 	}
@@ -98,6 +106,24 @@ func TestSessionToken(t *testing.T) {
 	}
 	if _, ok := a.sessionPrincipal("garbage"); ok {
 		t.Fatal("garbage token accepted")
+	}
+	// Signed legacy and malformed payloads must not be accepted through a
+	// second parsing path.
+	deadline := strconv.FormatInt(now.Add(SessionTTL).Unix(), 10)
+	user := base64.RawURLEncoding.EncodeToString([]byte("admin"))
+	for _, payload := range []string{
+		"admin|" + deadline + "|nonce",
+		"admin|" + deadline,
+		"v2|" + user + "|" + deadline + "|nonce|1|0123456789abcdef0123456789abcdef",
+		"v3|builtin|" + user + "|" + deadline + "|nonce|1|",
+		"v3|builtin|" + user + "|" + deadline + "|nonce||extra|",
+		"v3|other|" + user + "|" + deadline + "|nonce||",
+		"v3|account|" + user + "|" + deadline + "|nonce|1|0123456789abcdef0123456789abcdef",
+	} {
+		signed := base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + a.sign(payload)
+		if _, ok := a.sessionPrincipal(signed); ok {
+			t.Fatalf("signed payload %q accepted", payload)
+		}
 	}
 	a.now = func() time.Time { return now.Add(SessionTTL + time.Second) }
 	if _, ok := a.sessionPrincipal(token); ok {
@@ -111,6 +137,26 @@ func TestSessionToken(t *testing.T) {
 	}
 	if _, ok := a.sessionPrincipal(token); ok {
 		t.Fatal("session survived a password change")
+	}
+}
+
+func TestPasswordLengthCaps(t *testing.T) {
+	state, err := OpenState(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := state.SetPassword(strings.Repeat("a", MaxPasswordLength+1)); err == nil {
+		t.Fatal("oversized password was accepted")
+	}
+	if err := state.CompleteSetup("admin", "long-enough-password"); err != nil {
+		t.Fatal(err)
+	}
+	a := New(state, "/0123456789abcdef", "nonce")
+	if _, ok := a.authenticate("admin", strings.Repeat("a", MaxPasswordLength+1)); ok {
+		t.Fatal("oversized login password was accepted")
+	}
+	if _, ok := a.authenticate(strings.Repeat("u", MaxUserName+1), "long-enough-password"); ok {
+		t.Fatal("oversized username was accepted")
 	}
 }
 

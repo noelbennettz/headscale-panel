@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 
 	"github.com/gofiber/fiber/v3"
@@ -81,7 +82,8 @@ func (h *handlers) accounts(c fiber.Ctx) error {
 func accountFail(c fiber.Ctx, err error) error {
 	switch {
 	case errors.Is(err, errScopeLookup):
-		return fail(c, fiber.StatusBadGateway, err.Error())
+		log.Printf("account scope lookup: %v", err)
+		return fail(c, fiber.StatusBadGateway, errScopeLookup.Error())
 	case errors.Is(err, auth.ErrAccountInvalid):
 		return fail(c, fiber.StatusBadRequest, err.Error())
 	case errors.Is(err, auth.ErrAccountConflict):
@@ -89,7 +91,7 @@ func accountFail(c fiber.Ctx, err error) error {
 	case errors.Is(err, auth.ErrAccountNotFound):
 		return fail(c, fiber.StatusNotFound, err.Error())
 	default:
-		return fail(c, fiber.StatusInternalServerError, err.Error())
+		return internalError(c, "account operation", err)
 	}
 }
 

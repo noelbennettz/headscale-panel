@@ -73,7 +73,7 @@ Every role can change its own password on **My account**; doing so ends that
 account's sessions. Editing, disabling or deleting a managed account ends its
 sessions on the next request. Changing the built-in administrator's password or
 username rotates the session key and signs every account out. Password hashes
-are argon2id; passwords need at least 12 characters. The API enforces every
+are argon2id; passwords need 12 to 1024 bytes. The API enforces every
 role with an allow list and object checks; the interface hides controls and
 shows a "No access" page for closed routes.
 
@@ -229,9 +229,10 @@ the signed-in account; editing oneself signs the current session out.
 - `internal/auth` — the built-in admin credential (`admin.hash` argon2id,
   `admin.user`), the managed account store (`accounts.json`, roles, permissions,
   zones, generation counter and session versions), the in-memory one-time setup
-  token, HMAC-signed session cookies (legacy built-in cookies and versioned
-  `v2` managed-account cookies), the double-submit CSRF token, the per-IP login
-  limiter, the AI token store (`tokens.json`, SHA-256 hashes only, permissions,
+  token, HMAC-signed session cookies (one versioned `v3` format for both the
+  built-in administrator and managed accounts), the double-submit CSRF token,
+  the per-IP login limiter, the AI token store (`tokens.json`, SHA-256 hashes
+  only, permissions,
   zones, expiry, last-used timestamp) and the server-rendered split
   login/setup page (`login.html`, EN/zh-Hans/zh-Hant texts in `texts.go`).
   `APIAuth` accepts either a session cookie or `Authorization: Bearer hsp_…`;
@@ -302,8 +303,8 @@ The workflow prunes its own runs before and after the jobs, keeping the newest
 three (`scripts/prune-runs.sh 3`, needs `actions: write`).
 
 ```sh
-git tag v0.4.1
-git push origin v0.4.1
+git tag v0.5.0
+git push origin v0.5.0
 ```
 
 `install.sh` and `update.sh` download the latest release tarball from GitHub by
@@ -851,7 +852,7 @@ refusal, validation rejection
 `users create`/`users rename` flags, policy check-before-set, an empty database
 policy reported as `acl policy not found`, DNS status/save validation/read-only
 handling, machine registration URL/key normalisation and argv, token store
-validation/expiry/revocation/constant-time lookup, Bearer and session access on
+validation/expiry/revocation, constant-time token ID and hash comparison, Bearer and session access on
 `/api/*`, token permission and zone limits, operation registry parity, MCP
 initialize/tools/list/tools/call/batch/error handling, token audit logging and
 rotation, the global AI access switch, dry-run previews for every mutating
@@ -911,8 +912,13 @@ invalidation after disabling an account.
 ## Implementation notes
 
 - `internal/hsc` runs `headscale` with argv only; `--config` is prepended when
-  configured. Errors are taken from `Error: ...` or logrus `error="..."` and the
-  gRPC prefix `rpc error: code = … desc = ` is removed.
+  configured. Error extraction only trusts an anchored `Error: ...` line,
+  logfmt `error="..."` fields with proper quote/escape parsing, or an error/fatal
+  `msg="..."`, then strips the gRPC prefix `rpc error: code = … desc = `. The
+  configured config path and temporary policy file path are replaced with
+  generic labels, and a silent CLI failure returns a generic message instead of
+  `exec` details; filesystem paths stay in server logs. API handlers likewise
+  log internal errors server-side and return generic 500/502 bodies.
 - Headscale serialises empty lists as `null`; every list is normalised to `[]`.
   Timestamps arrive as `{seconds, nanos}` and are sent to the page as epoch
   seconds.
@@ -925,12 +931,14 @@ invalidation after disabling an account.
   uses `users rename -i <id> --new-name <name>`. Machine registration extracts
   the auth id from a `/register/<id>` URL (or accepts a bare key) and runs
   `headscale auth register --user <user> --auth-id <id>`.
-- Managed sessions carry `v2|base64url(user)|expiry|nonce|version|account-id`
-  signed with the same HMAC key (derived from the built-in hash); every request
-  reloads the account by ID and checks enabled plus version. Scope checks fetch
-  the node/key owner from Headscale only for restricted accounts, so
-  administrators pay no extra CLI call. Self password changes and Panel user
-  edits clear the cookie; built-in password changes rotate the shared key.
+- Session cookies use one signed format, `v3|kind|base64url(user)|expiry|nonce|version|account-id`
+  with `kind` either `builtin` or `account`. The HMAC key is derived from the
+  built-in hash; parsing is strict and there is no legacy fallback. Every
+  managed-account request reloads the account by ID and checks enabled plus
+  version. Scope checks fetch the node/key owner from Headscale only for
+  restricted accounts, so administrators pay no extra CLI call. Self password
+  changes and Panel user edits clear the cookie; built-in password changes
+  rotate the shared key.
 - The Material 3 layer lives near the end of `internal/web/assets/app.css` as a
   token and component override over the older stylesheet, followed by a small
   light-mode clarity layer for fields, dialogs, menus and active pills.

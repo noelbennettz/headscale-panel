@@ -125,18 +125,19 @@ func TestUnsetAndUnwritable(t *testing.T) {
 	}
 	locked := New(writeConfig(t, dir, recordsPath), "")
 	status = locked.Status()
-	if status.Editable || !strings.Contains(status.RecordsError, "not writable") {
+	if status.Editable || !strings.Contains(status.RecordsError, "not writable") || strings.Contains(status.RecordsError, dir) {
 		t.Fatalf("locked status = %+v", status)
 	}
-	if err := locked.SaveRecords(nil); !errors.Is(err, ErrNotWritable) {
+	if err := locked.SaveRecords(nil); !errors.Is(err, ErrNotWritable) || strings.Contains(err.Error(), dir) {
 		t.Fatalf("SaveRecords on locked file = %v", err)
 	}
 }
 
 func TestMissingConfig(t *testing.T) {
-	m := New(filepath.Join(t.TempDir(), "missing.yaml"), "")
+	missing := filepath.Join(t.TempDir(), "missing.yaml")
+	m := New(missing, "")
 	status := m.Status()
-	if status.Available || status.Error == "" {
+	if status.Available || status.Error == "" || strings.Contains(status.Error, missing) {
 		t.Fatalf("missing config status = %+v", status)
 	}
 }

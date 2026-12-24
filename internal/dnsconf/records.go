@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"net"
 	"os"
 	"regexp"
@@ -30,10 +31,11 @@ func (m *Manager) prepareRecords(records []Record) (string, os.FileMode, []Recor
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return "", 0, nil, fmt.Errorf("stat %s: %w", path, err)
+		log.Printf("stat DNS records file %s: %v", path, err)
+		return "", 0, nil, errors.New("the DNS records file is missing or unreadable")
 	}
 	if info.IsDir() || !info.Mode().IsRegular() {
-		return "", 0, nil, fmt.Errorf("%s is not a regular file", path)
+		return "", 0, nil, errors.New("the DNS records path is not a regular file")
 	}
 	if err := writable(path); err != nil {
 		return "", 0, nil, err
@@ -79,7 +81,8 @@ func (m *Manager) SaveRecords(records []Record) error {
 	}
 	data = append(data, '\n')
 	if err := os.WriteFile(path, data, mode); err != nil {
-		return fmt.Errorf("write %s: %w", path, err)
+		log.Printf("write DNS records file %s: %v", path, err)
+		return errors.New("cannot write the DNS records file")
 	}
 	return nil
 }
@@ -121,14 +124,16 @@ func ValidateRecords(records []Record) error {
 func readRecords(path string) ([]Record, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", path, err)
+		log.Printf("read DNS records file %s: %v", path, err)
+		return nil, errors.New("cannot read the DNS records file")
 	}
 	if strings.TrimSpace(string(raw)) == "" {
 		return []Record{}, nil
 	}
 	var records []Record
 	if err := json.Unmarshal(raw, &records); err != nil {
-		return nil, fmt.Errorf("%s is not a JSON array of records: %w", path, err)
+		log.Printf("parse DNS records file %s: %v", path, err)
+		return nil, errors.New("the DNS records file is not a JSON array of records")
 	}
 	if records == nil {
 		records = []Record{}
@@ -140,9 +145,10 @@ func writable(path string) error {
 	file, err := os.OpenFile(path, os.O_WRONLY, 0)
 	if err != nil {
 		if errors.Is(err, fs.ErrPermission) {
-			return fmt.Errorf("%w: %s", ErrNotWritable, path)
+			return ErrNotWritable
 		}
-		return err
+		log.Printf("open DNS records file %s: %v", path, err)
+		return errors.New("the DNS records file is not writable by the panel")
 	}
 	return file.Close()
 }

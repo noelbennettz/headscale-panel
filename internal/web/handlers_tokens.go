@@ -64,7 +64,7 @@ func tokenFail(c fiber.Ctx, err error) error {
 	case errors.Is(err, auth.ErrTokenConflict):
 		return fail(c, fiber.StatusConflict, err.Error())
 	default:
-		return fail(c, fiber.StatusInternalServerError, err.Error())
+		return internalError(c, "token operation", err)
 	}
 }
 
@@ -86,7 +86,7 @@ func (h *handlers) aiAccessSet(c fiber.Ctx) error {
 		return fail(c, fiber.StatusBadRequest, "enabled is required")
 	}
 	if err := h.state.Tokens().SetEnabled(*body.Enabled); err != nil {
-		return fail(c, fiber.StatusInternalServerError, err.Error())
+		return internalError(c, "update AI access switch", err)
 	}
 	return c.JSON(fiber.Map{"ok": true, "enabled": *body.Enabled})
 }
@@ -235,7 +235,7 @@ func (h *handlers) auditList(c fiber.Ctx) error {
 			}
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return fail(c, fiber.StatusInternalServerError, err.Error())
+		return internalError(c, "read audit log", err)
 	}
 	return c.JSON(fiber.Map{"entries": entries})
 }

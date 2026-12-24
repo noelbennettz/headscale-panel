@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"io"
+	"log"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -42,15 +44,20 @@ func New(cfg config.Config, state *auth.State, hs *hsc.Client, nonce string, tls
 	app := fiber.New(fiber.Config{
 		ServerHeader: "",
 		BodyLimit:    1 << 20,
+		ReadTimeout:  30 * time.Second,
+		WriteTimeout: 60 * time.Second,
+		IdleTimeout:  60 * time.Second,
 		ErrorHandler: func(c fiber.Ctx, err error) error {
-			code := fiber.StatusInternalServerError
+			code, message := fiber.StatusInternalServerError, "internal server error"
 			if e, ok := err.(*fiber.Error); ok {
-				code = e.Code
+				code, message = e.Code, e.Message
+			} else {
+				log.Printf("unhandled request error: %v", err)
 			}
 			if strings.HasPrefix(c.Path(), apiPrefix) || c.Path() == mcpPath {
-				return c.Status(code).JSON(fiber.Map{"error": err.Error()})
+				return c.Status(code).JSON(fiber.Map{"error": message})
 			}
-			return c.Status(code).SendString(err.Error())
+			return c.Status(code).SendString(message)
 		},
 	})
 

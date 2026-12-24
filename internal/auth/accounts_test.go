@@ -1,10 +1,12 @@
 package auth
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -170,6 +172,14 @@ func TestManagedLoginAndSession(t *testing.T) {
 	got, ok := a.sessionPrincipal(token)
 	if !ok || got.UserID != account.ID || got.Role != RoleOperator || !got.CanAccessHeadscaleUser(1) || got.CanAccessHeadscaleUser(2) {
 		t.Fatalf("managed session = %+v ok=%v", got, ok)
+	}
+	// The old v2 format for the same account is no longer on a parsing path.
+	expiry := strconv.FormatInt(now.Add(SessionTTL).Unix(), 10)
+	legacy := "v2|" + base64.RawURLEncoding.EncodeToString([]byte(account.Username)) + "|" + expiry + "|nonce|" +
+		strconv.FormatUint(account.SessionVersion, 10) + "|" + account.ID
+	signedLegacy := base64.RawURLEncoding.EncodeToString([]byte(legacy)) + "." + a.sign(legacy)
+	if _, ok := a.sessionPrincipal(signedLegacy); ok {
+		t.Fatal("legacy v2 managed cookie accepted")
 	}
 
 	// Editing the account bumps its version and ends the old cookie at once.

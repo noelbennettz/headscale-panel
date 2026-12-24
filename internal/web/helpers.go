@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"log"
 	"net"
 	"net/url"
 	"regexp"
@@ -22,6 +23,13 @@ var (
 
 func fail(c fiber.Ctx, status int, message string) error {
 	return c.Status(status).JSON(fiber.Map{"error": message})
+}
+
+// internalError logs the real failure server-side and returns a generic API
+// message, so filesystem paths and command details never reach clients.
+func internalError(c fiber.Ctx, context string, err error) error {
+	log.Printf("%s: %v", context, err)
+	return fail(c, fiber.StatusInternalServerError, "internal server error")
 }
 
 func idParam(c fiber.Ctx) (uint64, error) {

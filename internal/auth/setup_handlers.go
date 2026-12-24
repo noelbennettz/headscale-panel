@@ -62,6 +62,8 @@ func (a *Auth) SubmitSetup(c fiber.Ctx) error {
 	switch {
 	case len(password) < MinPasswordLength:
 		return reject(text.TooShort)
+	case len(password) > MaxPasswordLength:
+		return reject(text.TooLong)
 	case password != c.FormValue("confirm"):
 		return reject(text.Mismatch)
 	}

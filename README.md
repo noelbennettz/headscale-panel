@@ -74,7 +74,7 @@ sudo ./install.sh --hostname panel.example.com
 
 If the preflight names missing OS packages, either run the printed package
 command or let the installer do it with `sudo ./install.sh --install-deps
---hostname panel.example.com`. Pin a version with `--version v0.4.1`; `--build`
+--hostname panel.example.com`. Pin a version with `--version v0.5.0`; `--build`
 builds the checkout with Go 1.26 instead of downloading a release. Pass
 `--path /0123456789abcdef` (16-128 letters, digits, `_` or `-` after `/`) to choose
 the hidden path; otherwise a random 32-hex path is generated and kept across

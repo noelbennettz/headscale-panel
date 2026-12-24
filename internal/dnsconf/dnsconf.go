@@ -6,7 +6,7 @@ package dnsconf
 
 import (
 	"errors"
-	"fmt"
+	"log"
 	"os"
 
 	"gopkg.in/yaml.v3"
@@ -93,15 +93,20 @@ func (m *Manager) resolvedConfigPath() string {
 func (m *Manager) readConfig() (headscaleDNS, string, error) {
 	path := m.resolvedConfigPath()
 	if path == "" {
-		return headscaleDNS{}, "", fmt.Errorf("headscale config not found at %s", DefaultConfigPath)
+		return headscaleDNS{}, "", errors.New("headscale config not found")
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return headscaleDNS{}, path, fmt.Errorf("read %s: %w", path, err)
+		if errors.Is(err, os.ErrNotExist) {
+			return headscaleDNS{}, path, errors.New("headscale config not found")
+		}
+		log.Printf("read headscale config %s: %v", path, err)
+		return headscaleDNS{}, path, errors.New("cannot read the headscale config")
 	}
 	var cfg headscaleConfig
 	if err := yaml.Unmarshal(raw, &cfg); err != nil {
-		return headscaleDNS{}, path, fmt.Errorf("parse %s: %w", path, err)
+		log.Printf("parse headscale config %s: %v", path, err)
+		return headscaleDNS{}, path, errors.New("cannot parse the headscale config")
 	}
 	return cfg.DNS, path, nil
 }

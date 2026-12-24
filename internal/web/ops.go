@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -34,7 +35,8 @@ func opErrorStatus(err error) (int, string) {
 	if errors.As(err, &failure) {
 		return failure.status, failure.message
 	}
-	return fiber.StatusInternalServerError, err.Error()
+	log.Printf("unexpected operation error: %v", err)
+	return fiber.StatusInternalServerError, "internal server error"
 }
 
 // operation is one unit of work defined once and exposed through the REST

@@ -83,6 +83,10 @@ func (a *Auth) SubmitLogin(c fiber.Ctx) error {
 // then the managed accounts. A disabled account still spends the password
 // check before being refused.
 func (a *Auth) authenticate(username, password string) (Principal, bool) {
+	if len(username) == 0 || len(username) > MaxUserName {
+		verifyHash(dummyPasswordHash, password)
+		return Principal{}, false
+	}
 	if username == a.state.AdminUser() {
 		if a.state.VerifyPassword(password) {
 			return BuiltinPrincipal(username), true
@@ -91,10 +95,12 @@ func (a *Auth) authenticate(username, password string) (Principal, bool) {
 	}
 	store := a.state.Accounts()
 	if store == nil {
+		verifyHash(dummyPasswordHash, password)
 		return Principal{}, false
 	}
 	account, found := store.Find(username)
 	if !found {
+		verifyHash(dummyPasswordHash, password)
 		return Principal{}, false
 	}
 	if !account.Verify(password) || account.Disabled {

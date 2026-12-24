@@ -42,12 +42,13 @@ esac
 `
 
 type harness struct {
-	app     *fiber.App
-	state   *auth.State
-	log     string
-	cfgPath string
-	recPath string
-	reloads *int
+	app       *fiber.App
+	state     *auth.State
+	log       string
+	cfgPath   string
+	recPath   string
+	reloads   *int
+	reloadErr error
 }
 
 func newHarness(t *testing.T) *harness {
@@ -104,13 +105,14 @@ func newHarnessWithConfig(t *testing.T, mutate func(*config.Config)) *harness {
 		mutate(&cfg)
 	}
 	reloads := 0
+	h := &harness{state: state, log: log, cfgPath: cfgPath, recPath: recPath, reloads: &reloads}
 	tlsControl := &TLSControl{
 		Info: func() (TLSInfo, error) {
 			return TLSInfo{Subject: "CN=test", Issuer: "CN=test", Names: []string{"test"}, DaysLeft: 42, SelfSigned: true}, nil
 		},
 		Reload: func() error {
 			reloads++
-			return nil
+			return h.reloadErr
 		},
 	}
 	hs := hsc.New(bin, cfg.HeadscaleConfig, 5*time.Second, cfg.StateDir)
@@ -118,7 +120,8 @@ func newHarnessWithConfig(t *testing.T, mutate func(*config.Config)) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &harness{app: app, state: state, log: log, cfgPath: cfgPath, recPath: recPath, reloads: &reloads}
+	h.app = app
+	return h
 }
 
 func (h *harness) do(req *http.Request) *http.Response {

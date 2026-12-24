@@ -21,8 +21,11 @@ const (
 	csrfField     = "csrf"
 	SessionTTL    = 12 * time.Hour
 
-	principalKey = "hp_principal"
-	sessionV2    = "v2|"
+	principalKey   = "hp_principal"
+	sessionV3      = "v3"
+	sessionBuiltin = "builtin"
+	sessionAccount = "account"
+	sessionFields  = 7
 )
 
 // Auth answers "is this request allowed" and owns the login and setup pages.
@@ -127,55 +130,64 @@ func (a *Auth) sessionPrincipal(token string) (Principal, bool) {
 		return Principal{}, false
 	}
 
-	// Managed cookies: v2|base64url(user)|expiry|nonce|version|account-id.
-	if strings.HasPrefix(payload, sessionV2) && a.state.accounts != nil {
-		parts := strings.Split(payload, "|")
-		if len(parts) == 6 {
-			username, userErr := base64.RawURLEncoding.DecodeString(parts[1])
-			expires, expiryErr := strconv.ParseInt(parts[2], 10, 64)
-			version, versionErr := strconv.ParseUint(parts[4], 10, 64)
-			if userErr == nil && expiryErr == nil && versionErr == nil {
-				if !a.now().Before(time.Unix(expires, 0)) {
-					return Principal{}, false
-				}
-				account, ok := a.state.accounts.ByID(parts[5])
-				if !ok || account.Username != string(username) || account.Disabled || account.SessionVersion != version {
-					return Principal{}, false
-				}
-				return account.Principal(), true
-			}
-		}
-	}
-
-	// Built-in administrator: user|expiry|nonce (older 2-field cookies too).
+	// One signed, versioned format for both kinds of principal:
+	// v3|kind|base64url(user)|expiry|nonce|version|account-id.
 	parts := strings.Split(payload, "|")
-	if len(parts) < 2 || len(parts) > 3 {
+	if len(parts) != sessionFields || parts[0] != sessionV3 {
 		return Principal{}, false
 	}
-	user, deadline := parts[0], parts[1]
-	if user != a.state.AdminUser() {
+	if parts[4] == "" {
 		return Principal{}, false
 	}
-	expires, err := strconv.ParseInt(deadline, 10, 64)
-	if err != nil {
+	username, err := base64.RawURLEncoding.DecodeString(parts[2])
+	if err != nil || len(username) == 0 {
 		return Principal{}, false
 	}
-	if !a.now().Before(time.Unix(expires, 0)) {
+	expires, err := strconv.ParseInt(parts[3], 10, 64)
+	if err != nil || !a.now().Before(time.Unix(expires, 0)) {
 		return Principal{}, false
 	}
-	return BuiltinPrincipal(user), true
+	switch parts[1] {
+	case sessionBuiltin:
+		if parts[5] != "" || parts[6] != "" || string(username) != a.state.AdminUser() {
+			return Principal{}, false
+		}
+		return BuiltinPrincipal(string(username)), true
+	case sessionAccount:
+		if a.state.accounts == nil {
+			return Principal{}, false
+		}
+		version, err := strconv.ParseUint(parts[5], 10, 64)
+		if err != nil || parts[6] == "" {
+			return Principal{}, false
+		}
+		account, ok := a.state.accounts.ByID(parts[6])
+		if !ok || account.Username != string(username) || account.Disabled || account.SessionVersion != version {
+			return Principal{}, false
+		}
+		return account.Principal(), true
+	default:
+		return Principal{}, false
+	}
 }
 
 func (a *Auth) issueFor(principal Principal) string {
 	expiry := strconv.FormatInt(a.now().Add(SessionTTL).Unix(), 10)
 	nonce := newToken()
-	payload := principal.Username + "|" + expiry + "|" + nonce
-	if !principal.Builtin {
-		payload = sessionV2 + base64.RawURLEncoding.EncodeToString([]byte(principal.Username)) +
-			"|" + expiry + "|" + nonce +
-			"|" + strconv.FormatUint(principal.SessionVersion, 10) +
-			"|" + principal.UserID
+	kind := sessionAccount
+	version, accountID := strconv.FormatUint(principal.SessionVersion, 10), principal.UserID
+	if principal.Builtin {
+		kind, version, accountID = sessionBuiltin, "", ""
 	}
+	payload := strings.Join([]string{
+		sessionV3,
+		kind,
+		base64.RawURLEncoding.EncodeToString([]byte(principal.Username)),
+		expiry,
+		nonce,
+		version,
+		accountID,
+	}, "|")
 	return base64.RawURLEncoding.EncodeToString([]byte(payload)) + "." + a.sign(payload)
 }
 

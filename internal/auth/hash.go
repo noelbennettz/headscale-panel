@@ -87,7 +87,11 @@ func parseHash(encoded string) (hashParams, error) {
 	return p, nil
 }
 
+// verifyHash checks a password against a PHC string in constant time.
 func verifyHash(encoded, password string) bool {
+	if len(password) > MaxPasswordLength {
+		return false
+	}
 	p, err := parseHash(encoded)
 	if err != nil {
 		return false
@@ -95,6 +99,17 @@ func verifyHash(encoded, password string) bool {
 	got := argon2.IDKey([]byte(password), p.salt, p.time, p.memory, p.lanes, uint32(len(p.key)))
 	return subtle.ConstantTimeCompare(got, p.key) == 1
 }
+
+// dummyPasswordHash is verified when a login names no account, so unknown
+// usernames spend the same argon2 work as wrong passwords and cannot be
+// enumerated by response time.
+var dummyPasswordHash = func() string {
+	hash, err := HashPassword("headscale-panel dummy password")
+	if err != nil {
+		panic(err)
+	}
+	return hash
+}()
 
 func randomToken(size int) (string, error) {
 	buf := make([]byte, size)

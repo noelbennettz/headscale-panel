@@ -102,3 +102,78 @@ func TestNullListAndErrors(t *testing.T) {
 		t.Fatalf("error = %v, want the gRPC description", err)
 	}
 }
+
+func TestExtractErrorFormats(t *testing.T) {
+	cases := []struct {
+		name           string
+		stderr, stdout string
+		want           string
+	}{
+		{
+			name:   "anchored Error line wins over embedded text",
+			stderr: "time=\"t\" level=info msg=\"wrapper said Error: not this\"\nError: real failure\n",
+			want:   "real failure",
+		},
+		{
+			name:   "logrus error with escaped quotes",
+			stderr: `time="t" level=error msg="startup failed" error="open \"/etc/headscale/config.yaml\": permission denied"` + "\n",
+			want:   `open "/etc/headscale/config.yaml": permission denied`,
+		},
+		{
+			name:   "logrus fatal message without error field",
+			stderr: `time="t" level=fatal msg="cannot start server"` + "\n",
+			want:   "cannot start server",
+		},
+		{
+			name:   "gRPC description",
+			stdout: "rpc error: code = Unknown desc = user not found\n",
+			want:   "user not found",
+		},
+		{
+			name:   "plain fallback",
+			stdout: "plain failure\n",
+			want:   "plain failure",
+		},
+	}
+	for _, tc := range cases {
+		if got := extractError(tc.stderr, tc.stdout); got != tc.want {
+			t.Errorf("%s: extractError = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	if value, ok := logfmtValue(`someerror="wrong" error="right"`, "error"); !ok || value != "right" {
+		t.Fatalf("logfmtValue = %q, %v; want right, true", value, ok)
+	}
+}
+
+func TestRunRedactsInternalDetails(t *testing.T) {
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "headscale")
+	script := `#!/usr/bin/env bash
+if [[ ${1:-} == --config ]]; then shift 2; fi
+if [[ "$1 $2" == "users list" ]]; then
+  printf '%s\n' 'time="t" level=error msg="x" error="open \"/secret/config.yaml\": denied"' >&2
+  exit 1
+fi
+if [[ "$1 $2" == "policy check" ]]; then
+  printf 'Error: cannot read %s\n' "$4" >&2
+  exit 1
+fi
+exit 4
+`
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	client := New(bin, "/secret/config.yaml", 2*time.Second, dir)
+	_, err := client.Users(context.Background())
+	if err == nil || strings.Contains(err.Error(), "/secret/config.yaml") || !strings.Contains(err.Error(), `open "the headscale config": denied`) {
+		t.Fatalf("users error = %v, want redacted config path", err)
+	}
+	err = client.PolicyCheck(context.Background(), `{"acls":[]}`)
+	if err == nil || strings.Contains(err.Error(), dir) || strings.Contains(err.Error(), "policy-") || !strings.Contains(err.Error(), "the policy file") {
+		t.Fatalf("policy error = %v, want redacted policy path", err)
+	}
+	_, err = client.Version(context.Background())
+	if err == nil || err.Error() != "headscale command failed" {
+		t.Fatalf("silent failure error = %v, want generic message", err)
+	}
+}

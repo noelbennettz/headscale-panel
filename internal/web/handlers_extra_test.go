@@ -2,12 +2,15 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"headscale-panel/internal/auth"
+	"headscale-panel/internal/config"
 )
 
 func TestDNSStatusAndSave(t *testing.T) {
@@ -184,4 +187,30 @@ func TestUsernameChangeAndTLSReload(t *testing.T) {
 		t.Fatalf("old session after username change = %d, want 401", resp.StatusCode)
 	}
 	resp.Body.Close()
+}
+
+func TestAPIErrorsDoNotLeakInternalPaths(t *testing.T) {
+	h := newHarness(t)
+	h.reloadErr = errors.New(`read /etc/headscale-panel/tls/cert.pem: permission denied`)
+	session, csrf := h.setupAndLogin(t)
+	cookies := authCookies(session, csrf)
+
+	req := jsonRequest(http.MethodPost, testBase+"/api/settings/tls/reload", `{}`, cookies...)
+	req.Header.Set("X-CSRF-Token", csrf)
+	resp := h.do(req)
+	body := bodyText(t, resp)
+	if resp.StatusCode != http.StatusBadGateway || strings.Contains(body, "/etc/headscale-panel") || !strings.Contains(body, "could not reload the TLS certificate") {
+		t.Fatalf("tls reload failure = %d %s", resp.StatusCode, body)
+	}
+
+	missing := filepath.Join(t.TempDir(), "missing-headscale.yaml")
+	bad := newHarnessWithConfig(t, func(cfg *config.Config) { cfg.HeadscaleConfig = missing })
+	session, csrf = bad.setupAndLogin(t)
+	cookies = authCookies(session, csrf)
+	req = jsonRequest(http.MethodGet, testBase+"/api/dns", "", cookies...)
+	resp = bad.do(req)
+	body = bodyText(t, resp)
+	if resp.StatusCode != http.StatusOK || strings.Contains(body, missing) || !strings.Contains(body, "headscale config not found") {
+		t.Fatalf("dns status error = %d %s", resp.StatusCode, body)
+	}
 }

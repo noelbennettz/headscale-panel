@@ -24,6 +24,11 @@ const (
 	tokenIDLength   = 16
 	RoleToken       = "token"
 	tokenUpdateEach = 60 // seconds between LastUsedAt writes
+
+	// A fixed 64-character hex digest used when the supplied token ID matches
+	// nothing, so the hash comparison costs the same for unknown and wrong
+	// secrets. It is SHA-256 of the empty string.
+	dummyTokenHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 )
 
 // Errors the HTTP layer maps to 400, 404 and 409.
@@ -376,8 +381,10 @@ func splitToken(raw string) (id, secret string, ok bool) {
 	return id, secret, true
 }
 
-// Authenticate resolves a Bearer value to the token's principal. The secret is
-// compared in constant time against the stored hash, and an expired token is
+// Authenticate resolves a Bearer value to the token's principal. Every stored
+// token ID is compared in constant time, then the secret is checked with a
+// constant-time comparison against the matching (or dummy) hash, so neither
+// lookup nor hash verification ends early on a miss. An expired token is
 // refused. A successful use refreshes last_used_at at most once a minute.
 func (s *TokenStore) Authenticate(raw string, now time.Time) (Principal, bool) {
 	id, secret, ok := splitToken(raw)
@@ -392,33 +399,37 @@ func (s *TokenStore) Authenticate(raw string, now time.Time) (Principal, bool) {
 	if s.disabled {
 		return Principal{}, false
 	}
+	var found *Token
 	for i := range s.tokens {
-		token := &s.tokens[i]
-		if token.ID != id {
-			continue
+		if subtle.ConstantTimeCompare([]byte(id), []byte(s.tokens[i].ID)) == 1 {
+			found = &s.tokens[i]
 		}
-		if subtle.ConstantTimeCompare([]byte(wanted), []byte(token.Hash)) != 1 {
-			return Principal{}, false
-		}
-		if token.Expired(now) {
-			return Principal{}, false
-		}
-		if now.Unix()-token.LastUsedAt >= tokenUpdateEach {
-			previous := token.LastUsedAt
-			token.LastUsedAt = now.Unix()
-			if err := s.saveLocked(); err != nil {
-				token.LastUsedAt = previous
-			}
-		}
-		return Principal{
-			Username:         token.Name,
-			UserID:           "token:" + token.ID,
-			Role:             RoleToken,
-			Permissions:      append([]string(nil), token.Permissions...),
-			HeadscaleUserIDs: append([]uint64(nil), token.HeadscaleUserIDs...),
-		}, true
 	}
-	return Principal{}, false
+	candidate := dummyTokenHash
+	if found != nil {
+		candidate = found.Hash
+	}
+	if subtle.ConstantTimeCompare([]byte(wanted), []byte(candidate)) != 1 || found == nil {
+		return Principal{}, false
+	}
+	token := found
+	if token.Expired(now) {
+		return Principal{}, false
+	}
+	if now.Unix()-token.LastUsedAt >= tokenUpdateEach {
+		previous := token.LastUsedAt
+		token.LastUsedAt = now.Unix()
+		if err := s.saveLocked(); err != nil {
+			token.LastUsedAt = previous
+		}
+	}
+	return Principal{
+		Username:         token.Name,
+		UserID:           "token:" + token.ID,
+		Role:             RoleToken,
+		Permissions:      append([]string(nil), token.Permissions...),
+		HeadscaleUserIDs: append([]uint64(nil), token.HeadscaleUserIDs...),
+	}, true
 }
 
 func (s *TokenStore) saveLocked() error {

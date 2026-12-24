@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 )
@@ -144,6 +145,51 @@ func TestWatchCertificatesRetriesAfterMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForCN(t, store, "new")
+}
+
+func TestCertStoreConcurrentReloadAndRead(t *testing.T) {
+	store, _, _, _ := newTestStore(t, "old")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go watchCertificates(ctx, store, time.Millisecond)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(3)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 50; j++ {
+				if err := store.load(); err != nil {
+					t.Errorf("load: %v", err)
+					return
+				}
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				if store.loadedDigest() == "" {
+					t.Error("empty digest")
+					return
+				}
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				cert, err := store.getCertificate(nil)
+				if err != nil {
+					t.Errorf("getCertificate: %v", err)
+					return
+				}
+				if _, err := x509.ParseCertificate(cert.Certificate[0]); err != nil {
+					t.Errorf("parse served certificate: %v", err)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func TestWatchCertificatesDisabled(t *testing.T) {

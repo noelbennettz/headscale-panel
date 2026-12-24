@@ -30,13 +30,16 @@ destroy users and mint or revoke pre-auth keys.
   access boundary, not an OS or Headscale RBAC boundary: the service user's
   Unix-socket group still grants the CLI everything.
 - **Sessions.** HMAC-signed cookies scoped to the hidden path, `Secure`,
-  `HttpOnly`, `SameSite=Strict`, valid for 12 hours. Built-in cookies keep the
-  `user|expiry|nonce` payload; managed cookies add a base64 username, account
-  ID and persisted session version. Editing, disabling or deleting a managed
-  account bumps or removes its version, so old cookies stop working on the next
-  request. Changing the built-in password rotates the shared signing key and
-  ends every session; changing its username also signs every account out.
-  Passwords require at least 12 characters.
+  `HttpOnly`, `SameSite=Strict`, valid for 12 hours. Both the built-in
+  administrator and managed accounts use one strict versioned payload,
+  `v3|kind|base64url(user)|expiry|nonce|version|account-id` (`kind` is `builtin`
+  or `account`), with no legacy parsing path. The HMAC key is derived from the
+  built-in hash. Editing, disabling or deleting a managed account bumps or
+  removes its version, so old cookies stop working on the next request.
+  Changing the built-in password rotates the shared signing key and ends every
+  session; changing its username also signs every account out. Passwords
+  require 12 to 1024 bytes; oversized login attempts are rejected before
+  hashing.
 - **First start.** With no stored hash the panel mints a one-time setup token,
   prints it once to the service log, and serves only the setup page for an hour
   until a password is chosen. Restarting prints a new token.
@@ -62,9 +65,13 @@ destroy users and mint or revoke pre-auth keys.
   call a mutating CLI command or write the DNS file, and are audited with
   `dry_run: true`.
 - **Login throttling.** Five failed attempts from one address lock it out for
-  five minutes. Hash verification is constant-time.
+  five minutes. Hash verification is constant-time, and an unknown username
+  still runs a dummy argon2 verification so response time does not enumerate
+  accounts.
 - **TLS.** The panel requires a certificate and key and has no plain-HTTP mode.
-  It does not open port 80 by default. It checks the certificate and key files
+  It does not open port 80 by default. HTTP reads time out after 30 seconds,
+  response writes after 60 seconds and idle keep-alive connections after 60
+  seconds. It checks the certificate and key files
   every `HP_TLS_RELOAD_INTERVAL` (default 30s) and swaps in a renewed pair
   without a restart; `SIGHUP` and the Settings reload action apply a change
   immediately. A missing, half-written or mismatched pair keeps the old
