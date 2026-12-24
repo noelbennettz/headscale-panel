@@ -49,8 +49,8 @@ and the active nav item and tab are a black pill with white text. The sidebar
 carries the Headscale wordmark alone and the signed-in account chip with its
 role. The login page follows the system preference or the stored panel theme:
 a split layout with the brand and one abstract orbit mark on the left and a
-Pocket ID-like sign-in card on the right. The Material 3 layer is a token and
-component override near the end of the base stylesheet from `amneziawg-ui`,
+Pocket ID-like sign-in card on the right whose title starts the card directly,
+with no icon above it. The Material 3 layer is a token and component override near the end of the base stylesheet from `amneziawg-ui`,
 followed by a small light-mode clarity layer. The page set follows headplane.
 
 ### Panel users and roles
@@ -302,8 +302,8 @@ The workflow prunes its own runs before and after the jobs, keeping the newest
 three (`scripts/prune-runs.sh 3`, needs `actions: write`).
 
 ```sh
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.4.1
+git push origin v0.4.1
 ```
 
 `install.sh` and `update.sh` download the latest release tarball from GitHub by
@@ -454,8 +454,9 @@ The token lives in memory for an hour and dies on restart; the link works once.
 The setup page asks for an admin user name and a password of at least 12
 characters. Only the argon2id hash goes to `admin.hash`, the name to
 `admin.user`. The login page is under `<hidden-path>/login`; it is a split page
-with the brand and abstract mark on the left and the sign-in card on the right,
-and it accepts the built-in administrator or any enabled managed panel account. A
+with the brand and abstract mark on the left and the sign-in card on the right
+(its title starts the card, with no icon above it), and it accepts the built-in
+administrator or any enabled managed panel account. A
 session cookie is valid for 12 hours. Changing the built-in password (on My
 account) or username (in Settings) rotates the session key, ends every session
 and returns to the login page. Managed accounts live in `accounts.json`; their
@@ -883,10 +884,10 @@ page, AI access token creation/revocation with live Bearer REST, `/api/call` and
 `/mcp` calls, dry-run preview and the global switch (off rejects the token,
 on restores it), plus the recent-activity card, dialog fit, no horizontal
 overflow, and theme display in light and dark
-on desktop, phone and the split login page (left mark/right card geometry,
-computed colours, contrast, field/card separation, dark cancel-button
-separation, neutral badges, no sidebar logo or favicon, localStorage
-persistence, and CSP-enabled login boot).
+on desktop, phone and the split login page (left mark/right card geometry, no
+icon in the sign-in card, computed colours, contrast, field/card separation,
+dark cancel-button separation, neutral badges, no sidebar logo or favicon,
+localStorage persistence, and CSP-enabled login boot).
 Browser console and page errors fail the test.
 
 ```sh

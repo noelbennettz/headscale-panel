@@ -56,8 +56,8 @@ This directory is its own Go module, so playwright-go stays out of the root
   colours and contrast, light fields separated from cards, dark cancel buttons
   separated from dialogs, neutral badges, no sidebar logo or favicon,
   localStorage persistence, and the split login page (abstract orbit mark
-  left of the sign-in card) following `prefers-color-scheme` or the stored
-  panel theme with CSP enabled (proving the nonce'd theme boot script works).
+  left of the sign-in card, no icon inside the card) following
+  `prefers-color-scheme` or the stored panel theme with CSP enabled (proving the nonce'd theme boot script works).
 
 ## Authentication
 

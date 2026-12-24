@@ -42,7 +42,9 @@ func TestLoginPageThemes(t *testing.T) {
 	light.expectColor("input#password", "border-color", loginLightLine)
 	light.expectColor("button[type=submit]", "background-color", loginLightBtn)
 	light.expectColor("button[type=submit]", "color", "rgb(250, 250, 250)")
-	light.expectColor(".tile", "color", "rgb(9, 9, 11)")
+	if n, _ := light.eval("document.querySelectorAll('.signin-card .tile, .signin-card svg').length").(float64); n != 0 {
+		t.Fatalf("signin card graphics = %v, want 0", n)
+	}
 	check(t, light.page.Locator("input#username").Focus())
 	light.page.WaitForTimeout(250) // let the 0.15s focus transition finish
 	light.expectColor("input#username", "border-color", "rgb(9, 9, 11)")
@@ -72,7 +74,6 @@ func TestLoginPageThemes(t *testing.T) {
 	dark.expectColor("input#username", "background-color", loginDarkField)
 	dark.expectColor("button[type=submit]", "background-color", loginDarkBtn)
 	dark.expectColor("button[type=submit]", "color", "rgb(9, 9, 11)")
-	dark.expectColor(".tile", "color", "rgb(250, 250, 250)")
 	check(t, dark.page.Locator("input#username").Focus())
 	dark.page.WaitForTimeout(250) // let the 0.15s focus transition finish
 	dark.expectColor("input#username", "border-color", "rgb(250, 250, 250)")
